@@ -85,11 +85,16 @@ function slim(g){
   if(g.x7) o.x7 = g.x7.map(f => ({t: f.max_time || f.begin_time, cls: f.max_class})).filter(f => f.cls);
   if(g.f107 && g.f107[0]) o.f107 = {t: g.f107[0].time_tag, v: +g.f107[0].flux};
   if(g.regions && g.regions.length){
-    const day = g.regions.reduce((m, r) => r.observed_date > m ? r.observed_date : m, '');
-    o.regions = g.regions.filter(r => r.observed_date === day).map(r => ({
-      id: r.region, loc: r.location, spots: +r.number_spots || 0, mag: r.mag_class,
-      pm: +r.m_flare_probability || 0, px: +r.x_flare_probability || 0
-    }));
+    const latest = list => list.reduce((m, r) => r.observed_date > m ? r.observed_date : m, '');
+    const day = latest(g.regions);
+    // NOAA fills in the flare probabilities later in the day; until then use the last day that has them.
+    const probDay = latest(g.regions.filter(r => r.m_flare_probability != null || r.x_flare_probability != null)) || day;
+    const odds = {}; g.regions.filter(r => r.observed_date === probDay).forEach(r => { odds[r.region] = r; });
+    o.regions = g.regions.filter(r => r.observed_date === day).map(r => {
+      const p = r.m_flare_probability != null ? r : (odds[r.region] || {});
+      return { id: r.region, loc: r.location, spots: +r.number_spots || 0, mag: r.mag_class,
+        pm: +p.m_flare_probability || 0, px: +p.x_flare_probability || 0 };
+    });
     o.regionsDay = day;
   }
   if(g.alerts) o.alerts = g.alerts.slice(0, 40).map(a => ({id: a.product_id, t: a.issue_datetime, msg: a.message}));
@@ -408,7 +413,8 @@ function renderPage(){
     </section>` : ''}
     <section class="card" style="margin-top:14px">
       <h2>Alerts</h2>
-      <p class="sub">Shown at the top of this page when they happen. Phone notifications are coming in a later version.</p>
+      <p class="sub">${window.SkylinePush ? 'Shown at the top of this page, and sent to this iPhone as notifications when they happen.' : 'Shown at the top of this page when they happen. In the Skyline Weather iPhone app they also arrive as notifications.'}</p>
+      ${pushRow()}
       <div class="sw-alerts">
         ${[['x', 'X-class flare', 'HF blackout possible within minutes'], ['g3', 'G3 storm or stronger', 'In progress or forecast in the next 3 days'], ['aurora', 'Aurora visible here', 'Forecast Kp reaches what this place needs'], ['gps', 'GPS degraded', 'Kp 6 or higher'], ['ten', '10 m band opens', 'High solar flux and a quiet field']]
           .map(([k, t, d]) => `<label class="sw-alert"><input type="checkbox" data-pref="${k}" ${st.prefs[k] ? 'checked' : ''}><span><b>${t}</b><span class="sw-small">${d}</span></span></label>`).join('')}
@@ -438,6 +444,13 @@ function renderCard(){
     <div style="text-align:right;margin-top:8px"><a href="#solar" style="font-weight:600;text-decoration:none;display:inline-block;padding:10px 0">Open Solar Weather →</a></div>`;
 }
 
+// Notification controls, only in the iPhone app (native.js sets window.SkylinePush).
+function pushRow(){
+  const P = window.SkylinePush; if(!P) return '';
+  const txt = {off: 'Notifications are off.', starting: 'Turning on notifications\u2026', on: `Notifications on for ${st.loc ? st.loc.name : 'this place'}.`, denied: P.message, error: P.message}[P.status] || '';
+  const btn = P.status === 'on' || P.status === 'starting' ? '<button type="button" class="btn" id="sw-push-off">Turn off</button>' : '<button type="button" class="btn" id="sw-push-on">Turn on notifications</button>';
+  return `<div class="sw-push"><span class="sw-small">${esc(txt)}</span>${btn}</div>`;
+}
 function render(){ renderCard(); if(isShown()) renderPage(); }
 const isShown = () => location.hash === '#solar';
 
@@ -445,7 +458,10 @@ function wire(){
   const r = $('sw-retry'); if(r) r.onclick = () => refresh(true);
   document.querySelectorAll('#view-solar [data-pref]').forEach(cb => cb.onchange = () => {
     st.prefs[cb.dataset.pref] = cb.checked; store.set('wx-solar-alerts', st.prefs); renderPage();
+    window.dispatchEvent(new CustomEvent('skyline:solar-prefs'));
   });
+  const on = $('sw-push-on'); if(on) on.onclick = () => window.SkylinePush.enable();
+  const off = $('sw-push-off'); if(off) off.onclick = () => window.SkylinePush.disable();
 }
 
 // ---------- styles ----------
@@ -490,6 +506,8 @@ css.textContent = `
 .sw-alert{display:flex;gap:10px;align-items:flex-start;background:var(--bg);border-radius:12px;padding:10px 12px;min-height:44px;cursor:pointer}
 .sw-alert input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--cool);flex:0 0 20px}
 .sw-alert b{display:block;font-size:14px}.sw-alert .sw-small{display:block}
+.sw-push{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 12px}
+.sw-push .btn{min-height:44px}
 `;
 document.head.appendChild(css);
 
@@ -506,6 +524,7 @@ const rb = $('refresh'); if(rb) rb.addEventListener('click', () => refresh(true)
 setInterval(() => { if(document.visibilityState === 'visible' && Date.now() - st.last >= REFRESH_MS) refresh(); }, 60 * 1000);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && Date.now() - st.last >= 2 * 60 * 1000) refresh(); });
 window.addEventListener('hashchange', () => { if(isShown()) renderPage(); });
+window.addEventListener('skyline:push-status', () => { if(isShown()) renderPage(); });
 
 window.SolarWeather = { show: renderPage, refresh: () => refresh(true) };
 render();

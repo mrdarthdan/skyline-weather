@@ -11,6 +11,7 @@ name: iOS App Store / TestFlight upload
 # Repository secrets used:
 #   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD   Apple Distribution certificate + key
 #   IOS_PROFILE_APP_BASE64                       App Store profile for com.crowder.skylineweather
+#                                                (with Push Notifications on that App ID, for solar alerts)
 #   IOS_PROFILE_WIDGET_BASE64                    App Store profile for com.crowder.skylineweather.widget
 # Both App IDs need the App Groups capability with group.com.crowder.skylineweather.
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8        App Store Connect API key (P8 pasted as text)
@@ -133,6 +134,16 @@ jobs:
             echo "$p profile OK: $(/usr/libexec/PlistBuddy -c 'Print :Name' "$p.plist")"
           done
 
+          # Solar weather alerts need Push Notifications on the app's App ID. Older profiles without it
+          # still build; the app just can't receive notifications until the profile is regenerated.
+          if /usr/libexec/PlistBuddy -c 'Print :Entitlements:aps-environment' app.plist >/dev/null 2>&1; then
+            echo "APS_ENV=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:aps-environment' app.plist)" >> "$GITHUB_ENV"
+            echo "Push notifications: on"
+          else
+            echo "APS_ENV=" >> "$GITHUB_ENV"
+            echo "::warning::The app profile has no Push Notifications. Turn on Push Notifications for $APP_ID in the Apple Developer portal, regenerate the App Store profile and update IOS_PROFILE_APP_BASE64. Building without notifications."
+          fi
+
       - name: Sign and package the .ipa
         run: |
           set -euo pipefail
@@ -154,7 +165,8 @@ jobs:
             /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" "$plist"
           done
 
-          make_ent() {  # bundle id -> entitlements plist
+          make_ent() {  # bundle id [aps-environment] -> entitlements plist
+            aps=""; [ -n "${2:-}" ] && aps="<key>aps-environment</key><string>$2</string>"
             cat > "$S/$1.entitlements" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -164,11 +176,12 @@ jobs:
             <key>get-task-allow</key><false/>
             <key>beta-reports-active</key><true/>
             <key>com.apple.security.application-groups</key><array><string>$APP_GROUP</string></array>
+            $aps
           </dict></plist>
           EOF
             plutil -lint "$S/$1.entitlements"
           }
-          make_ent "$APP_ID"; make_ent "$WIDGET_ID"
+          make_ent "$APP_ID" "$APS_ENV"; make_ent "$WIDGET_ID"
 
           cp "$S/widget.mobileprovision" "$appex/embedded.mobileprovision"
           cp "$S/app.mobileprovision" "$a/embedded.mobileprovision"
