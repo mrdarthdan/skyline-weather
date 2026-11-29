@@ -872,12 +872,12 @@ function renderMoon(){
         <div class="il" style="font-size:13px;color:var(--muted)">${il.phase<0.5?'Waxing: growing toward full':'Waning: shrinking toward new'}</div>
       </div>
     </div>
-        <div class="moon-facts">
-          <div class="stat"><div class="k">Moonrise</div><div class="v" >${rs || (tt.rise ? tzClock(tt.rise) : '—')}</div></div>
-          <div class="stat"><div class="k">Moonset</div><div class="v" >${rs ? '' : (tt.set ? tzClock(tt.set) : '—')}</div></div>
-          <div class="stat"><div class="k">Next full moon</div><div class="v" >${full ? tzDate(full) : '—'}</div><div class="d">${full ? away(full) : ''}</div></div>
-          <div class="stat"><div class="k">Next new moon</div><div class="v" >${nu ? tzDate(nu) : '—'}</div><div class="d">${nu ? away(nu) : ''}</div></div>
-        </div>
+    <div class="moon-facts">
+      <div class="stat"><div class="k">Moonrise</div><div class="v">${rs || (tt.rise ? tzClock(tt.rise) : '—')}</div></div>
+      <div class="stat"><div class="k">Moonset</div><div class="v">${rs ? '' : (tt.set ? tzClock(tt.set) : '—')}</div></div>
+      <div class="stat"><div class="k">Next full moon</div><div class="v">${full ? tzDate(full) : '—'}</div><div class="d">${full ? away(full) : ''}</div></div>
+      <div class="stat"><div class="k">Next new moon</div><div class="v">${nu ? tzDate(nu) : '—'}</div><div class="d">${nu ? away(nu) : ''}</div></div>
+    </div>
     <div class="moon-week">${week}</div>`;
   $('moon-play').onclick = () => M.playCycle($('moon-play').querySelector('svg'), il.phase, ph => { $('moon-name').textContent = M.phaseName(ph); });
 }
