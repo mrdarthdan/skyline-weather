@@ -7,7 +7,7 @@ name: Build iOS app
 on:
   push:
     branches: [main]
-    paths-ignore: ['README.md']
+    paths-ignore: ['README.md', '.github/workflows/check-builds.yml']
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,69 @@
+name: Check TestFlight builds
+
+# Asks App Store Connect what it has for this app: every build it received and its processing
+# state (PROCESSING, FAILED, INVALID or VALID), plus recent uploads that never became builds.
+# Run it by hand when a build doesn't show up in TestFlight. Uses the same API key secrets
+# as the upload workflow.
+
+on:
+  workflow_dispatch:
+
+env:
+  BUNDLE_ID: com.crowder.skylineweather
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          pip install --quiet pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, jwt, requests
+          key = os.environ["ASC_KEY_P8"].strip() + "\n"
+          now = int(time.time())
+          token = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"},
+                             key, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+          H = {"Authorization": f"Bearer {token}"}
+          base = "https://api.appstoreconnect.apple.com"
+          def get(path, **params):
+              r = requests.get(base + path, headers=H, params=params, timeout=30)
+              return r.status_code, (r.json() if r.content else {})
+
+          code, apps = get("/v1/apps", **{"filter[bundleId]": os.environ["BUNDLE_ID"]})
+          if code != 200 or not apps.get("data"):
+              print(f"::error::No app with bundle ID {os.environ['BUNDLE_ID']} ({code}): {apps}"); raise SystemExit(1)
+          app = apps["data"][0]
+          print(f"App: {app['attributes']['name']} (Apple ID {app['id']})\n")
+
+          code, builds = get("/v1/builds", **{"filter[app]": app["id"], "sort": "-uploadedDate", "limit": 20,
+                                              "include": "preReleaseVersion"})
+          versions = {v["id"]: v["attributes"].get("version") for v in builds.get("included", []) if v["type"] == "preReleaseVersions"}
+          print("Builds App Store Connect has:")
+          if not builds.get("data"):
+              print("  (none)")
+          for b in builds.get("data", []):
+              a = b["attributes"]
+              pv = (b.get("relationships", {}).get("preReleaseVersion", {}).get("data") or {}).get("id")
+              print(f"  {versions.get(pv, '?')} ({a.get('version')})  {a.get('processingState')}  uploaded {a.get('uploadedDate')}  expired={a.get('expired')}")
+
+          # Uploads that never turned into a build (rejected while processing) show up here, if the API offers it.
+          code, ups = get(f"/v1/apps/{app['id']}/buildUploads", limit=20)
+          if code == 200:
+              print("\nUploads received:")
+              if not ups.get("data"):
+                  print("  (none)")
+              for u in ups["data"]:
+                  a = u["attributes"]
+                  print(f"  {a.get('cfBundleShortVersionString')} ({a.get('cfBundleVersion')})  state={a.get('state')}  uploaded {a.get('uploadedDate') or a.get('createdDate')}")
+                  for k in ("errors", "warnings", "infos"):
+                      for m in (a.get(k) or []):
+                          print(f"     {k[:-1]}: {m.get('code')} {m.get('description') or m.get('message')}")
+          else:
+              print(f"\n(Upload history isn't available from the API here: {code})")
+          PY
