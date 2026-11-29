@@ -1,0 +1,20 @@
+{
+  "name": "skyline-weather",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Skyline Weather: current conditions, 5-day forecast and 75 years of history, with moon phases. Web app on vPages plus an iPhone app with home and lock screen widgets.",
+  "type": "module",
+  "scripts": {
+    "build:www": "node scripts/build-www.mjs",
+    "ios:sync": "npm run build:www && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0",
+    "chart.js": "4.4.1"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.0",
+    "@capacitor/cli": "^7.0.0"
+  }
+}

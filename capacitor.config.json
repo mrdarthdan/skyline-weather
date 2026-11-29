@@ -1,0 +1,9 @@
+{
+  "appId": "com.crowder.skylineweather",
+  "appName": "Skyline Weather",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f3f4f1"
+  }
+}

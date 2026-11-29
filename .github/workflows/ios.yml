@@ -1,0 +1,124 @@
+name: Build iOS app
+
+# Builds an unsigned Skyline Weather .ipa, widgets included. Download it from the run's
+# artifacts (or the ios-latest release) and install it with AltStore or Sideloadly, which
+# sign it with your Apple ID.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  APP_GROUP: group.com.crowder.skylineweather
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install JS dependencies
+        run: npm install
+
+      - name: Build the web app for the phone (www/)
+        run: npm run build:www
+
+      # The Xcode project is generated fresh each run (ios/ is not committed).
+      - name: Create the iOS project
+        run: npx cap add ios
+
+      - name: App icon and launch screen
+        run: npx capacitor-assets generate --ios --assetPath assets
+
+      - name: Info.plist (location prompt, app name, skylineweather:// link)
+        run: |
+          set -euo pipefail
+          plist=ios/App/App/Info.plist
+          pb() { /usr/libexec/PlistBuddy -c "$1" "$plist"; }
+          plutil -replace NSLocationWhenInUseUsageDescription -string "Skyline Weather uses your location to show the weather where you are." "$plist"
+          pb "Set :CFBundleDisplayName Skyline Weather"
+          pb "Delete :ITSAppUsesNonExemptEncryption" 2>/dev/null || true
+          pb "Add :ITSAppUsesNonExemptEncryption bool false"
+          # skylineweather:// opens the app (the widgets use it; other apps can too).
+          pb "Delete :CFBundleURLTypes" 2>/dev/null || true
+          pb "Add :CFBundleURLTypes array"
+          pb "Add :CFBundleURLTypes:0 dict"
+          pb "Add :CFBundleURLTypes:0:CFBundleURLName string com.crowder.skylineweather"
+          pb "Add :CFBundleURLTypes:0:CFBundleURLSchemes array"
+          pb "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string skylineweather"
+          plutil -p "$plist" | grep -E "NSLocation|CFBundleDisplayName|ITSAppUses|skylineweather" || true
+
+      - name: Sync web files and plugins into the iOS project
+        run: npx cap sync ios
+
+      - name: Add the widgets to the Xcode project
+        run: |
+          set -euo pipefail
+          ruby -e "require 'xcodeproj'" 2>/dev/null || sudo gem install xcodeproj --no-document
+          ruby scripts/ios-add-widget.rb
+
+      - name: Build (unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/App.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build.log 2>&1 \
+            || { grep -E "error:|warning: .*Swift" build.log | head -n 80; tail -n 60 build.log; exit 1; }
+          tail -n 20 build.log
+
+      - name: Package the .ipa
+        run: |
+          set -euo pipefail
+          app=$(find build/App.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -type d -print -quit)
+          [ -n "$app" ] || { echo "::error::No app in the archive."; find build -maxdepth 4; exit 1; }
+          rm -rf pkg out && mkdir -p pkg/Payload out
+          cp -R "$app" pkg/Payload/
+          a="pkg/Payload/$(basename "$app")"
+          appex="$a/PlugIns/SkylineWidget.appex"
+          [ -f "$a/public/index.html" ] || { echo "::error::The web files are missing from the app."; exit 1; }
+          [ -d "$appex" ] || { echo "::error::The widget extension is missing from the app."; ls -la "$a"; exit 1; }
+          strings "$a/App" > /tmp/app-strings.txt
+          grep -q SkylineWidgetPlugin /tmp/app-strings.txt || { echo "::error::ios-app/Sources (SkylineWidgetPlugin) wasn't compiled into the app."; exit 1; }
+
+          # AltStore reads entitlements from the code signature, so give the app and the widget
+          # placeholder (ad-hoc) signatures that ask for the App Group; AltStore re-signs both
+          # with your Apple ID when it installs (and renames the group, which the app and the
+          # widget both look up at run time).
+          plutil -lint ios-widget/widget.entitlements ios-widget/app.entitlements
+          if [ -d "$a/Frameworks" ]; then find "$a/Frameworks" -maxdepth 1 \( -name '*.dylib' -o -name '*.framework' \) -exec codesign -f -s - {} \; ; fi
+          codesign -f -s - --entitlements ios-widget/widget.entitlements "$appex"
+          codesign -f -s - --entitlements ios-widget/app.entitlements "$a"
+          for b in "$appex" "$a"; do
+            codesign -d --entitlements - --xml "$b" 2>/dev/null | grep -q "$APP_GROUP" || { echo "::error::$b was signed without the App Group."; exit 1; }
+          done
+          codesign --verify --deep "$a"
+          (cd pkg && zip -qry ../out/SkylineWeather.ipa Payload)
+          unzip -l out/SkylineWeather.ipa | grep -q 'PlugIns/SkylineWidget\.appex/' || { echo "::error::The widget is missing from the .ipa."; exit 1; }
+          ls -lh out/SkylineWeather.ipa
+
+      - name: Upload the .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: skyline-weather-ios
+          path: out/SkylineWeather.ipa
+          retention-days: 30
+
+      # A plain .ipa at a fixed link (artifact downloads are zipped, which AltStore can't open):
+      # https://github.com/${{ github.repository }}/releases/download/ios-latest/SkylineWeather.ipa
+      - name: Publish the .ipa to the ios-latest release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view ios-latest >/dev/null 2>&1 || gh release create ios-latest --title "Latest iPhone build" --notes "Unsigned build for AltStore or Sideloadly. Replaced by every build of main." --prerelease
+          gh release upload ios-latest out/SkylineWeather.ipa --clobber

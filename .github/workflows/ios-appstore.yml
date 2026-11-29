@@ -1,0 +1,213 @@
+name: iOS App Store / TestFlight upload
+
+# Builds Skyline Weather (app + widgets) for iPhone and iPad, signs both with the Apple
+# Distribution certificate and their App Store provisioning profiles, and uploads to App Store Connect. After Apple finishes
+# processing (10-30 min), it shows up in TestFlight.
+#
+# Run it by hand: Actions -> "iOS App Store / TestFlight upload" -> Run workflow (main).
+# Bump "version" in package.json for each new release; the build number goes up on its own.
+# The sideload build (ios.yml) is unchanged.
+#
+# Repository secrets used:
+#   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD   Apple Distribution certificate + key
+#   IOS_PROFILE_APP_BASE64                       App Store profile for com.crowder.skylineweather
+#   IOS_PROFILE_WIDGET_BASE64                    App Store profile for com.crowder.skylineweather.widget
+# Both App IDs need the App Groups capability with group.com.crowder.skylineweather.
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8        App Store Connect API key (P8 pasted as text)
+
+on:
+  workflow_dispatch:
+
+env:
+  TEAM_ID: GMPMR5FAV6
+  APP_ID: com.crowder.skylineweather
+  WIDGET_ID: com.crowder.skylineweather.widget
+  APP_GROUP: group.com.crowder.skylineweather
+
+jobs:
+  appstore:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      # App Store Connect only accepts builds made with Xcode 26 or later
+      # (Xcode 27 or later from April 2027). Use the newest Xcode on the runner.
+      - name: Pick the newest Xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode_*.app
+          xc=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$xc/Contents/Developer"
+          xcodebuild -version
+          major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
+          [ "$major" -ge 26 ] || { echo "::error::Newest Xcode here is $major; App Store Connect needs 26 or later."; exit 1; }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install JS dependencies
+        run: npm install
+
+      - name: Build the web app for the phone (www/)
+        run: npm run build:www
+
+      - name: Create the iOS project
+        run: npx cap add ios
+
+      - name: App icon and launch screen
+        run: npx capacitor-assets generate --ios --assetPath assets
+
+      - name: Info.plist (location prompt, app name, skylineweather:// link, version)
+        run: |
+          set -euo pipefail
+          plist=ios/App/App/Info.plist
+          plutil -replace NSLocationWhenInUseUsageDescription -string "Skyline Weather uses your location to show the weather where you are." "$plist"
+          plutil -replace CFBundleDisplayName -string "Skyline Weather" "$plist"
+          plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$plist"
+          # skylineweather:// opens the app (the widgets use it; other apps can too).
+          plutil -replace CFBundleURLTypes -json '[{"CFBundleURLName":"com.crowder.skylineweather","CFBundleURLSchemes":["skylineweather"]}]' "$plist"
+          # Version from package.json; build number goes up with every run.
+          plutil -replace CFBundleShortVersionString -string "$(node -p "require('./package.json').version")" "$plist"
+          plutil -replace CFBundleVersion -string "${{ github.run_number }}" "$plist"
+          plutil -p "$plist" | grep -E "NSLocation|CFBundleDisplayName|CFBundle.*Version|ITSAppUses|skylineweather" || true
+
+      - name: Sync web files and plugins into the iOS project
+        run: npx cap sync ios
+
+      - name: Add the widgets to the Xcode project
+        run: |
+          set -euo pipefail
+          ruby -e "require 'xcodeproj'" 2>/dev/null || sudo gem install xcodeproj --no-document
+          ruby scripts/ios-add-widget.rb
+
+      # The bundle ID comes from capacitor.config.json (appId). Don't override it on the
+      # command line: that would also rename the plugin frameworks and Apple rejects duplicates.
+      - name: Build (unsigned)
+        run: |
+          set -euo pipefail
+          grep -q "PRODUCT_BUNDLE_IDENTIFIER = $APP_ID;" ios/App/App.xcodeproj/project.pbxproj \
+            || { echo "::error::The Xcode project's bundle ID isn't $APP_ID. Check appId in capacitor.config.json."; exit 1; }
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/App.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build.log 2>&1 \
+            || { grep -E "error:" build.log | head -n 80; tail -n 60 build.log; exit 1; }
+          tail -n 20 build.log
+
+      - name: Install the certificate and profiles
+        env:
+          P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          PROFILE_APP: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
+          PROFILE_WIDGET: ${{ secrets.IOS_PROFILE_WIDGET_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sign"; cd "$RUNNER_TEMP/sign"
+          echo "$P12_BASE64" | base64 --decode > dist.p12
+          echo "$PROFILE_APP" | base64 --decode > app.mobileprovision
+          echo "$PROFILE_WIDGET" | base64 --decode > widget.mobileprovision
+
+          kc="$RUNNER_TEMP/sign/build.keychain-db"; kcpw="$(uuidgen)"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          security import dist.p12 -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$kc" \
+            || { echo "::error::Couldn't import the .p12. Check IOS_DIST_P12_PASSWORD."; exit 1; }
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$kc" | awk '/Apple Distribution/ {print $2; exit}')
+          [ -n "$identity" ] || { echo "::error::No Apple Distribution identity in the .p12."; exit 1; }
+          echo "SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+          # Each profile must be the App Store profile for the right bundle ID, with the App Group.
+          for p in app widget; do
+            security cms -D -i "$p.mobileprovision" > "$p.plist"
+            appid=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$p.plist")
+            want="$TEAM_ID.$([ $p = app ] && echo "$APP_ID" || echo "$WIDGET_ID")"
+            [ "$appid" = "$want" ] || { echo "::error::The $p profile is for $appid, expected $want."; exit 1; }
+            if /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' "$p.plist" >/dev/null 2>&1; then
+              echo "::error::The $p profile is an Ad Hoc/Development profile. Make an 'App Store Connect' distribution profile."; exit 1
+            fi
+            /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.application-groups' "$p.plist" | grep -q "$APP_GROUP" \
+              || { echo "::error::The $p profile doesn't include $APP_GROUP. Turn on App Groups for that App ID, pick the group, then regenerate and re-upload the profile."; exit 1; }
+            echo "$p profile OK: $(/usr/libexec/PlistBuddy -c 'Print :Name' "$p.plist")"
+          done"
+
+      - name: Sign and package the .ipa
+        run: |
+          set -euo pipefail
+          S="$RUNNER_TEMP/sign"
+          app=$(find build/App.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -type d -print -quit)
+          [ -n "$app" ] || { echo "::error::No app in the archive."; find build -maxdepth 4; exit 1; }
+          rm -rf pkg out && mkdir -p pkg/Payload out
+          cp -R "$app" pkg/Payload/
+          a="pkg/Payload/$(basename "$app")"
+          [ -f "$a/public/index.html" ] || { echo "::error::The web files are missing from the app."; exit 1; }
+
+          appex="$a/PlugIns/SkylineWidget.appex"
+          [ -d "$appex" ] || { echo "::error::The widget extension is missing from the app."; exit 1; }
+
+          # Same version in the app and the widget; build number goes up with every run.
+          version=$(node -p "require('./package.json').version")
+          for plist in "$a/Info.plist" "$appex/Info.plist"; do
+            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$plist"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" "$plist"
+          done
+
+          make_ent() {  # bundle id -> entitlements plist
+            cat > "$S/$1.entitlements" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>application-identifier</key><string>$TEAM_ID.$1</string>
+            <key>com.apple.developer.team-identifier</key><string>$TEAM_ID</string>
+            <key>get-task-allow</key><false/>
+            <key>beta-reports-active</key><true/>
+            <key>com.apple.security.application-groups</key><array><string>$APP_GROUP</string></array>
+          </dict></plist>
+          EOF
+            plutil -lint "$S/$1.entitlements"
+          }
+          make_ent "$APP_ID"; make_ent "$WIDGET_ID"
+
+          cp "$S/widget.mobileprovision" "$appex/embedded.mobileprovision"
+          cp "$S/app.mobileprovision" "$a/embedded.mobileprovision"
+          if [ -d "$a/Frameworks" ]; then
+            find "$a/Frameworks" -maxdepth 1 \( -name '*.dylib' -o -name '*.framework' \) \
+              -exec codesign -f -s "$SIGN_IDENTITY" {} \;
+          fi
+          codesign -f -s "$SIGN_IDENTITY" --entitlements "$S/$WIDGET_ID.entitlements" "$appex"
+          codesign -f -s "$SIGN_IDENTITY" --entitlements "$S/$APP_ID.entitlements" "$a"
+          codesign --verify --deep --strict "$a"
+          codesign -d --entitlements - --xml "$a" | plutil -p -
+
+          (cd pkg && zip -qry ../out/SkylineWeather.ipa Payload)
+          ls -lh out/SkylineWeather.ipa
+
+      - name: Validate and upload to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+          xcrun altool --validate-app -f out/SkylineWeather.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          xcrun altool --upload-app -f out/SkylineWeather.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          echo "Uploaded. It appears in App Store Connect > TestFlight after processing (10-30 min)."
+
+      - name: Keep the signed .ipa
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skyline-weather-appstore
+          path: out/SkylineWeather.ipa
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Clean up signing files
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/sign/build.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/sign" ~/.appstoreconnect

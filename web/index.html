@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyline Weather</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f3f4f1; --panel:#fcfcfb; --line:#e3e2dc; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984;
+  --warm:#eb6834; --cool:#2a78d6; --wet:#1baf7a; --violet:#6250d6;
+  --band:rgba(120,120,110,.16); --normal:#8a8984;
+  --ok:#008300; --warn:#c98500; --bad:#e34948;
+  --chip-warm:#fde9e0; --chip-cool:#e0ecfb; --chip-wet:#ddf4ea; --chip-info:#ecebe6;
+  --hero1:#2a78d6; --hero2:#86b6ef;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme:dark;
+    --bg:#121211; --panel:#1a1a19; --line:#2e2e2b; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86;
+    --warm:#d95926; --cool:#3987e5; --wet:#199e70; --violet:#9085e9;
+    --band:rgba(200,200,190,.14); --normal:#8f8e86;
+    --chip-warm:#3a2218; --chip-cool:#17263a; --chip-wet:#132c22; --chip-info:#262624;
+    --hero1:#104281; --hero2:#256abf;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-variant-numeric:tabular-nums}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:16px 18px 48px}
+header.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.brand{font:600 20px Fraunces,Georgia,serif;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+nav.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px}
+nav.tabs a{padding:6px 14px;border-radius:999px;text-decoration:none;font-weight:500;color:var(--ink2);font-size:14px}
+nav.tabs a.on{background:var(--ink);color:var(--panel)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.search{position:relative}
+.search input{width:230px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit}
+.results{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);z-index:20;overflow:hidden}
+.results button{display:block;width:100%;text-align:left;padding:8px 12px;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.results button:hover,.results button:focus{background:var(--chip-info)}
+.results small{color:var(--muted)}
+.btn{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:500;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--panel);color:var(--ink2);padding:8px 11px;font:inherit;font-weight:600;cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--panel)}
+.grid{display:grid;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;min-width:0}
+.card h2{font:600 15px Inter,sans-serif;margin:0 0 2px}
+.card .sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+.hero{background:linear-gradient(135deg,var(--hero1),var(--hero2));color:#fff;border:0;position:relative;overflow:hidden}
+.hero.night{--hero1:#0d1b33;--hero2:#26345c}
+.hero .loc{font-weight:600;font-size:16px}
+.hero .when{opacity:.8;font-size:13px}
+.hero-main{display:flex;align-items:center;gap:18px;margin:10px 0 6px;flex-wrap:wrap}
+.hero .temp{font:500 84px/1 Fraunces,Georgia,serif;letter-spacing:-.03em}
+.hero .cond{font-size:18px;font-weight:600}
+.hero .hl{opacity:.9}
+.hero .icon svg{width:92px;height:92px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:12px}
+.metric{background:rgba(255,255,255,.14);border-radius:12px;padding:8px 10px}
+.metric b{display:block;font-size:17px}
+.metric span{font-size:12px;opacity:.85}
+.status{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;background:rgba(255,255,255,.2)}
+.layout-top{grid-template-columns:1.35fr 1fr}
+@media (max-width:900px){.layout-top{grid-template-columns:1fr}}
+.hourly{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.hour{flex:0 0 58px;text-align:center;padding:8px 4px;border-radius:12px;background:var(--bg)}
+.hour .t{font-size:12px;color:var(--muted)}
+.hour svg{width:28px;height:28px;margin:4px 0}
+.hour .v{font-weight:600}
+.hour .p{font-size:11px;color:var(--cool);min-height:14px}
+.days{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+@media (max-width:760px){.days{grid-template-columns:1fr}}
+.day{background:var(--bg);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:4px;position:relative}
+@media (max-width:760px){.day{flex-direction:row;align-items:center;justify-content:space-between}}
+.day .dn{font-weight:600}
+.day .dd{font-size:12px;color:var(--muted)}
+.day svg{width:44px;height:44px}
+.day .hi{font:600 22px Fraunces,Georgia,serif}
+.day .lo{color:var(--ink2)}
+.day .nrm{font-size:12px;color:var(--muted)}
+.day .pp{font-size:12px;color:var(--cool)}
+.flag{position:absolute;top:8px;right:8px;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px}
+@media (max-width:760px){.flag{position:static}}
+.flag.warm{background:var(--chip-warm);color:var(--warm)}
+.flag.cool{background:var(--chip-cool);color:var(--cool)}
+.flag.wet{background:var(--chip-wet);color:var(--wet)}
+.outliers{display:flex;flex-direction:column;gap:8px}
+.ol{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--bg)}
+.ol .dot{flex:0 0 30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:15px}
+.ol.warm .dot{background:var(--chip-warm)} .ol.cold .dot{background:var(--chip-cool)} .ol.wet .dot,.ol.snow .dot{background:var(--chip-wet)} .ol.info .dot{background:var(--chip-info)}
+.ol b{display:block;font-size:14px}
+.ol p{margin:1px 0 0;color:var(--ink2);font-size:13px}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.stat{background:var(--bg);border-radius:12px;padding:10px 12px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{font:600 24px Fraunces,Georgia,serif}
+.stat .d{font-size:12.5px;color:var(--ink2)}
+.up{color:var(--warm)} .down{color:var(--cool)}
+.chart-box{position:relative;height:260px}
+.chart-box.tall{height:320px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2);margin:-4px 0 8px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legend i.dash{background:repeating-linear-gradient(90deg,var(--normal) 0 4px,transparent 4px 7px)!important}
+.legend i.box{height:10px;width:14px;border-radius:3px}
+.two{grid-template-columns:1fr 1fr}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+table.mini{width:100%;border-collapse:collapse;font-size:13.5px}
+table.mini th{text-align:left;color:var(--muted);font-weight:500;padding:4px 6px;border-bottom:1px solid var(--line)}
+table.mini td{padding:5px 6px;border-bottom:1px solid var(--line)}
+.tables3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media (max-width:900px){.tables3{grid-template-columns:1fr}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.loading{color:var(--muted);padding:30px 0;text-align:center}
+.moon-wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.moonbtn{border:0;background:none;padding:0;cursor:pointer;border-radius:50%;line-height:0}
+.moonbtn:focus-visible{outline:2px solid var(--cool);outline-offset:3px}
+.moon-main{flex:1 1 160px;min-width:0}
+.moon-main .ph{font:600 22px Fraunces,Georgia,serif}
+.moon-main .il{color:var(--ink2)}
+.moon-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
+@media (max-width:640px){.moon-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.moon-facts .v{font-size:19px}
+.moon-week{display:flex;gap:6px;overflow-x:auto;margin-top:14px;padding-bottom:4px}
+.moon-week .n{flex:0 0 64px;text-align:center;padding:8px 4px;border-radius:12px;background:var(--bg);font-size:12px;color:var(--muted)}
+.moon-week .n b{display:block;color:var(--ink);font-weight:600}
+.moon-week .n svg{margin:4px auto 2px;display:block}
+.err{color:var(--bad);padding:12px 0}
+.foot{color:var(--muted);font-size:12px;margin-top:22px;line-height:1.6}
+.hidden{display:none!important}
+.datepick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.datepick select{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit}
+.btn.spin span{display:inline-block;animation:spin 1s linear infinite}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--cool);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.retry-btn{margin-left:6px;padding:4px 12px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.retry-btn:hover{background:rgba(127,127,127,.15)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle cx="26" cy="26" r="12" fill="#eda100"/><path d="M20 50h26a10 10 0 0 0 0-20 14 14 0 0 0-27 4 8 8 0 0 0 1 16z" fill="#86b6ef"/></svg>
+      Skyline Weather
+    </div>
+    <nav class="tabs"><a href="#today" id="tab-today">Dashboard</a><a href="#history" id="tab-history">History &amp; Trends</a></nav>
+    <div class="controls">
+      <div class="search">
+        <input id="q" type="search" placeholder="Search city or ZIP…" autocomplete="off" aria-label="Search location">
+        <div class="results hidden" id="results"></div>
+      </div>
+      <button class="btn" id="refresh" title="Refresh now" aria-label="Refresh weather now"><span>↻</span></button>
+      <button class="btn" id="geo" title="Use my location">📍</button>
+      <div class="seg" role="group" aria-label="Units"><button id="uF" class="on">°F</button><button id="uC">°C</button></div>
+    </div>
+  </header>
+
+  <!-- ============ DASHBOARD ============ -->
+  <main id="view-today">
+    <div class="grid layout-top">
+      <section class="card hero" id="hero"><div class="loading" style="color:#fff">Loading current conditions…</div></section>
+      <section class="card">
+        <h2>Today vs. history</h2>
+        <p class="sub" id="cmp-sub">How today stacks up against this date in past years</p>
+        <div id="today-cmp"><div class="loading"><span class="spinner"></span>Loading 75+ years of history…</div></div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:14px">
+      <h2>5-day forecast</h2>
+      <p class="sub">Compared with the 30-year normal for each date</p>
+      <div class="days" id="days"></div>
+    </section>
+
+    <section class="card" style="margin-top:14px" id="moon-card">
+      <h2>Moon</h2>
+      <p class="sub">Tonight's phase, rise and set, and the week ahead. Tap the moon to play its cycle.</p>
+      <div id="moon"><div class="loading"><span class="spinner"></span>Working out the moon…</div></div>
+    </section>
+
+    <div class="grid two" style="margin-top:14px">
+      <section class="card">
+        <h2>Historical outliers to watch</h2>
+        <p class="sub">Anything this week that stands out against the record books</p>
+        <div class="outliers" id="outliers"><div class="loading"><span class="spinner"></span>Crunching the records…</div></div>
+      </section>
+      <section class="card">
+        <h2>Forecast vs. normal range</h2>
+        <p class="sub">Forecast highs and lows against the typical range for these dates</p>
+        <div class="legend">
+          <span><i style="background:var(--warm)"></i>Forecast high</span>
+          <span><i style="background:var(--cool)"></i>Forecast low</span>
+          <span><i class="box" style="background:var(--band)"></i>Typical range (10th–90th pct)</span>
+          <span><i class="dash"></i>Normal</span>
+        </div>
+        <div class="chart-box"><canvas id="c-fc"></canvas></div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:14px">
+      <h2>Next 24 hours</h2>
+      <p class="sub">Temperature and chance of precipitation by hour</p>
+      <div class="hourly" id="hourly"></div>
+    </section>
+  </main>
+
+  <!-- ============ HISTORY ============ -->
+  <main id="view-history" class="hidden">
+    <div id="hist-loading" class="card loading"><span class="spinner"></span>Loading daily records since 1950… this takes a few seconds the first time.</div>
+    <div id="hist-body" class="hidden">
+      <section class="card">
+        <h2>Climate at a glance</h2>
+        <p class="sub" id="glance-sub"></p>
+        <div class="kpis" id="kpis"></div>
+      </section>
+
+      <section class="card" style="margin-top:14px">
+        <h2 id="thisday-title">This date through the years</h2>
+        <p class="sub">Daily high and low on the same calendar date, every year on record, with linear trend</p>
+        <div class="datepick">
+          <label for="pm">Date</label>
+          <select id="pm"></select><select id="pd"></select>
+          <button class="btn" id="ptoday">Today</button>
+        </div>
+        <div class="legend">
+          <span><i style="background:var(--warm)"></i>High</span>
+          <span><i style="background:var(--cool)"></i>Low</span>
+          <span><i class="dash"></i>Trend</span>
+        </div>
+        <div class="chart-box tall"><canvas id="c-day"></canvas></div>
+        <div class="tables3" style="margin-top:14px" id="day-tables"></div>
+      </section>
+
+      <div class="grid two" style="margin-top:14px">
+        <section class="card">
+          <h2>Annual average temperature</h2>
+          <p class="sub" id="sub-annual"></p>
+          <div class="legend"><span><i style="background:var(--warm)"></i>Annual mean</span><span><i class="dash"></i>Linear trend</span></div>
+          <div class="chart-box"><canvas id="c-annual"></canvas></div>
+        </section>
+        <section class="card">
+          <h2>Annual precipitation</h2>
+          <p class="sub" id="sub-precip"></p>
+          <div class="legend"><span><i class="box" style="background:var(--wet)"></i>Total</span><span><i class="dash"></i>Linear trend</span></div>
+          <div class="chart-box"><canvas id="c-precip"></canvas></div>
+        </section>
+      </div>
+
+      <div class="grid two" style="margin-top:14px">
+        <section class="card">
+          <h2>Extreme heat days per year</h2>
+          <p class="sub" id="sub-hot"></p>
+          <div class="legend"><span><i class="box" style="background:var(--warm)"></i>Days</span><span><i class="dash"></i>Linear trend</span></div>
+          <div class="chart-box"><canvas id="c-hot"></canvas></div>
+        </section>
+        <section class="card">
+          <h2>Extreme cold nights per year</h2>
+          <p class="sub" id="sub-cold"></p>
+          <div class="legend"><span><i class="box" style="background:var(--cool)"></i>Nights</span><span><i class="dash"></i>Linear trend</span></div>
+          <div class="chart-box"><canvas id="c-cold"></canvas></div>
+        </section>
+      </div>
+
+      <section class="card" style="margin-top:14px">
+        <h2>Past 12 months vs. normal</h2>
+        <p class="sub">Daily high temperature against the typical range for each day of the year</p>
+        <div class="legend">
+          <span><i style="background:var(--warm)"></i>Daily high</span>
+          <span><i class="box" style="background:var(--band)"></i>Typical range (10th–90th pct)</span>
+          <span><i class="dash"></i>Normal high</span>
+        </div>
+        <div class="chart-box tall"><canvas id="c-12mo"></canvas></div>
+      </section>
+
+      <div class="grid two" style="margin-top:14px">
+        <section class="card">
+          <h2>Average temperature by month</h2>
+          <p class="sub" id="sub-month"></p>
+          <div class="legend"><span><i style="background:var(--warm)"></i>Avg high</span><span><i style="background:var(--cool)"></i>Avg low</span><span><i style="background:var(--violet)"></i>This year</span></div>
+          <div class="chart-box"><canvas id="c-month-t"></canvas></div>
+        </section>
+        <section class="card">
+          <h2>Average precipitation by month</h2>
+          <p class="sub" id="sub-month-p"></p>
+          <div class="legend"><span><i class="box" style="background:var(--wet)"></i>Normal</span><span><i class="box" style="background:var(--violet)"></i>This year</span></div>
+          <div class="chart-box"><canvas id="c-month-p"></canvas></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <p class="foot">Forecast: Open-Meteo (best-match national weather models). History: ERA5 reanalysis via the Open-Meteo Historical Weather API, daily since 1950. Reanalysis values describe a ~25 km grid cell, so they can differ by a few degrees from a single airport station; reanalysis rainfall also tends to run high in dry climates, so precipitation comparisons are best read relative to their own normals. "Normal" is the most recent 30 complete years. <span id="foot-loc"></span></p>
+</div>
+
+<script src="moon.js"></script>
+<script>
+(() => {
+'use strict';
+// ---------- constants ----------
+const FC = 'https://api.open-meteo.com/v1/forecast';
+const AR = 'https://archive-api.open-meteo.com/v1/archive';
+const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+const START_YEAR = 1950;
+const DEFAULT_LOC = {name:'Phoenix', region:'Arizona, United States', lat:33.4484, lon:-112.074};
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONTHS_L = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DOWS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const CUM = [0,31,59,90,120,151,181,212,243,273,304,334];
+const RAIN_MM = 0.254; // 0.01 in = measurable
+
+const store = {
+  get(k){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+
+const S = { loc:null, units: store.get('wx-units') || 'F', fc:null, H:null, charts:{}, pick:null };
+
+// ---------- unit helpers ----------
+const T = c => c==null||isNaN(c) ? null : (S.units==='F' ? c*9/5+32 : c);
+const TD = c => S.units==='F' ? c*9/5 : c;           // temperature difference
+const fT = c => c==null||isNaN(c) ? '—' : Math.round(T(c)) + '°';
+const fTD = c => { const v = TD(c); const r = Math.round(v*10)/10; return (r>0?'+':'') + (Math.abs(r)>=10?Math.round(r):r.toFixed(1)) + '°'; };
+const P = mm => mm==null ? null : (S.units==='F' ? mm/25.4 : mm);
+const fP = mm => mm==null||isNaN(mm) ? '—' : (S.units==='F' ? (mm/25.4).toFixed(2)+'″' : (mm>=10?Math.round(mm):mm.toFixed(1))+' mm');
+const fPbig = mm => mm==null ? '—' : (S.units==='F' ? (mm/25.4).toFixed(1)+'″' : Math.round(mm)+' mm');
+const fSnow = cm => cm==null ? '—' : (S.units==='F' ? (cm/2.54).toFixed(1)+'″' : cm.toFixed(1)+' cm');
+const fW = kmh => kmh==null ? '—' : (S.units==='F' ? Math.round(kmh*0.621371)+' mph' : Math.round(kmh)+' km/h');
+const tU = () => S.units==='F' ? '°F' : '°C';
+const pU = () => S.units==='F' ? 'in' : 'mm';
+const ord = n => { const s=['th','st','nd','rd'], v=n%100; return n+(s[(v-20)%10]||s[v]||s[0]); };
+const pct = x => Math.round(x*100);
+
+// ---------- date helpers ----------
+const doyOf = md => { const m=+md.slice(0,2), d=+md.slice(3,5); return (m===2&&d===29) ? 58 : CUM[m-1]+d-1; };
+const mdPretty = md => MONTHS[+md.slice(0,2)-1] + ' ' + (+md.slice(3,5));
+const mdLong = md => MONTHS_L[+md.slice(0,2)-1] + ' ' + ord(+md.slice(3,5));
+const parseD = s => new Date(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10));
+const fmtD = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const addDays = (s,n) => { const d=parseD(s); d.setDate(d.getDate()+n); return fmtD(d); };
+const hhmm = iso => { const h=+iso.slice(11,13), m=iso.slice(14,16); return ((h%12)||12)+':'+m+(h<12?' am':' pm'); };
+const clock = d => d ? d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).toLowerCase() : '';
+const hLabel = iso => { const h=+iso.slice(11,13); return h===0?'12am':h===12?'12pm':(h%12)+(h<12?'am':'pm'); };
+
+// ---------- stats ----------
+const mean = a => a.reduce((s,x)=>s+x,0)/a.length;
+const sd = a => { const m=mean(a); return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/Math.max(1,a.length-1)); };
+const quant = (sorted,q) => { if(!sorted.length) return null; const p=(sorted.length-1)*q, i=Math.floor(p), f=p-i; return sorted[i]+(sorted[Math.min(i+1,sorted.length-1)]-sorted[i])*f; };
+const pctRank = (arr,x) => { let lo=0, eq=0; for(const v of arr){ if(v<x) lo++; else if(v===x) eq++; } return (lo+eq/2)/arr.length; };
+const linreg = (xs,ys) => { const n=xs.length, mx=mean(xs), my=mean(ys); let num=0,den=0; for(let i=0;i<n;i++){ num+=(xs[i]-mx)*(ys[i]-my); den+=(xs[i]-mx)**2; } const b=den?num/den:0; return {slope:b, at:x=>my+b*(x-mx)}; };
+
+// ---------- weather codes & icons ----------
+const WMO = {0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Freezing fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',56:'Freezing drizzle',57:'Freezing drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Light showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Heavy snow showers',95:'Thunderstorms',96:'Thunderstorms with hail',99:'Severe thunderstorms'};
+const kind = c => c===0||c===1 ? 'clear' : c===2 ? 'partly' : c===3 ? 'cloud' : c===45||c===48 ? 'fog' : (c>=51&&c<=57) ? 'drizzle' : (c>=61&&c<=67)||(c>=80&&c<=82) ? 'rain' : (c>=71&&c<=77)||c===85||c===86 ? 'snow' : c>=95 ? 'storm' : 'cloud';
+const SUN = '<circle cx="32" cy="32" r="11" fill="#f5b400"/><g stroke="#f5b400" stroke-width="3.5" stroke-linecap="round"><path d="M32 8v6M32 50v6M8 32h6M50 32h6M15 15l4 4M45 45l4 4M15 49l4-4M45 19l4-4"/></g>';
+const MOON = '<path d="M40 14a18 18 0 1 0 12 30A16 16 0 0 1 40 14z" fill="#e8e4c9"/>';
+const CLOUD = (y=0,c='#c9d3e0') => `<path transform="translate(0 ${y})" d="M18 50h30a11 11 0 0 0 0-22 15 15 0 0 0-29 4 9 9 0 0 0-1 18z" fill="${c}"/>`;
+function icon(code, isDay=1){
+  const k = kind(code), orb = isDay ? SUN : MOON;
+  let b='';
+  if(k==='clear') b = orb;
+  else if(k==='partly') b = `<g transform="translate(-8 -8) scale(.85)">${orb}</g>` + CLOUD(4,'#dfe6ef');
+  else if(k==='cloud') b = CLOUD(-4,'#9fb0c4') + CLOUD(2,'#c9d3e0');
+  else if(k==='fog') b = CLOUD(-6,'#c9d3e0') + '<g stroke="#9fb0c4" stroke-width="3.5" stroke-linecap="round"><path d="M14 50h36M20 57h28"/></g>';
+  else if(k==='drizzle') b = CLOUD(-8,'#b4c1d2') + '<g stroke="#3987e5" stroke-width="3" stroke-linecap="round"><path d="M24 50v4M34 50v4M44 50v4"/></g>';
+  else if(k==='rain') b = CLOUD(-8,'#9fb0c4') + '<g stroke="#2a78d6" stroke-width="3.5" stroke-linecap="round"><path d="M22 48l-3 8M33 48l-3 8M44 48l-3 8"/></g>';
+  else if(k==='snow') b = CLOUD(-8,'#c9d3e0') + '<g fill="#86b6ef"><circle cx="22" cy="52" r="3"/><circle cx="33" cy="56" r="3"/><circle cx="44" cy="52" r="3"/></g>';
+  else if(k==='storm') b = CLOUD(-8,'#7d8ea4') + '<path d="M34 44l-8 12h7l-4 9 11-14h-7l4-7z" fill="#f5b400"/>';
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${b}</svg>`;
+}
+const compass = d => ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16];
+
+// ---------- DOM ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- fetching ----------
+// Every request gets a time limit, and one automatic retry if the service is unreachable,
+// times out, or has a server error. Without this a hung request leaves a spinner up forever.
+const wait = ms => new Promise(res=>setTimeout(res, ms));
+async function getJSON(url, {timeout=15000, retries=1}={}){
+  for(let attempt=0;;attempt++){
+    const ctl = new AbortController(), timer = setTimeout(()=>ctl.abort(), timeout);
+    try{
+      const r = await fetch(url, {signal: ctl.signal});
+      if(!r.ok){
+        let m = r.status+''; try{ const j=await r.json(); if(j.reason) m=j.reason; }catch(e){}
+        const err = new Error(m); err.retry = r.status>=500; throw err;
+      }
+      return await r.json();
+    }catch(e){
+      const net = e.name==='AbortError' || e instanceof TypeError;
+      if((net || e.retry) && attempt < retries){ await wait(2000); continue; }
+      if(e.name==='AbortError') throw new Error('the weather service took too long to respond');
+      if(e instanceof TypeError) throw new Error('the weather service could not be reached');
+      throw e;
+    }finally{ clearTimeout(timer); }
+  }
+}
+const retryBtn = '<button type="button" class="retry-btn">Try again</button>';
+const wireRetry = () => document.querySelectorAll('.retry-btn').forEach(b=>b.onclick=()=>{ if(S.loc) load(S.loc); });
+function fcURL(l){
+  const p = new URLSearchParams({latitude:l.lat, longitude:l.lon, timezone:'auto', forecast_days:6, past_days:31,
+    current:'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m',
+    hourly:'temperature_2m,precipitation_probability,weather_code,is_day',
+    daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,snowfall_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max'});
+  return FC+'?'+p;
+}
+function arURL(l, end, start){
+  const p = new URLSearchParams({latitude:l.lat, longitude:l.lon, timezone:'auto', start_date:start||(START_YEAR+'-01-01'), end_date:end,
+    daily:'temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,snowfall_sum'});
+  return AR+'?'+p;
+}
+// Index of the last day with real data (the archive leaves the most recent few days empty).
+function lastComplete(d){ let i=d.time.length-1; while(i>=0 && d.temperature_2m_max[i]==null) i--; return i; }
+function mergeDaily(old, add){
+  const n = lastComplete(old)+1, out = {};
+  for(const k of Object.keys(old)) out[k] = old[k].slice(0,n).concat(add[k] || add.time.map(()=>null));
+  return out;
+}
+const histKey = l => 'wx-hist:'+l.lat.toFixed(2)+','+l.lon.toFixed(2);
+
+// ---------- history model ----------
+function buildHistory(daily){
+  const t = daily.time, n = t.length;
+  const H = { time:t, hi:daily.temperature_2m_max, lo:daily.temperature_2m_min, mean:daily.temperature_2m_mean,
+    pr:daily.precipitation_sum, sn:daily.snowfall_sum, year:new Int16Array(n), doy:new Int16Array(n), byMD:{}, idx:{} };
+  for(let i=0;i<n;i++){
+    const s=t[i]; H.year[i]=+s.slice(0,4); const md=s.slice(5); H.doy[i]=doyOf(md); H.idx[s]=i;
+    (H.byMD[md] ||= []).push(i);
+  }
+  // last complete year with good coverage
+  const counts = {};
+  for(let i=0;i<n;i++) if(H.hi[i]!=null && H.pr[i]!=null) counts[H.year[i]]=(counts[H.year[i]]||0)+1;
+  H.years = Object.keys(counts).map(Number).filter(y=>counts[y]>=360).sort((a,b)=>a-b);
+  H.lastFull = H.years[H.years.length-1];
+  H.normFrom = H.lastFull-29; H.normTo = H.lastFull;
+  // smoothed daily normals (±7 day window, normal years)
+  const raw = Array.from({length:365}, ()=>({hi:[],lo:[],pr:[]}));
+  for(let i=0;i<n;i++){
+    const y=H.year[i]; if(y<H.normFrom||y>H.normTo) continue;
+    if(H.hi[i]!=null) raw[H.doy[i]].hi.push(H.hi[i]);
+    if(H.lo[i]!=null) raw[H.doy[i]].lo.push(H.lo[i]);
+    if(H.pr[i]!=null) raw[H.doy[i]].pr.push(H.pr[i]);
+  }
+  H.norm = [];
+  for(let d=0; d<365; d++){
+    let hi=[], lo=[], prSum=0, prN=0;
+    for(let k=-7;k<=7;k++){ const r=raw[(d+k+365)%365]; hi=hi.concat(r.hi); lo=lo.concat(r.lo); }
+    const r0 = raw[d]; for(const v of r0.pr){ prSum+=v; prN++; }
+    hi.sort((a,b)=>a-b); lo.sort((a,b)=>a-b);
+    H.norm.push({ hi:mean(hi), lo:mean(lo), hi10:quant(hi,.1), hi90:quant(hi,.9), lo10:quant(lo,.1), lo90:quant(lo,.9), pr: prN?prSum/prN:0 });
+  }
+  return H;
+}
+// exact-calendar-date distribution, excluding a given year
+function dayDist(md, exclYear){
+  const H=S.H, ids = (H.byMD[md]||[]).filter(i=>H.year[i]!==exclYear);
+  const rows = ids.map(i=>({y:H.year[i], hi:H.hi[i], lo:H.lo[i], pr:H.pr[i], sn:H.sn[i]}));
+  const pick = k => rows.filter(r=>r[k]!=null);
+  const hiR = pick('hi'), loR = pick('lo'), prR = pick('pr'), snR = pick('sn');
+  const best = (arr,k,dir) => arr.reduce((b,r)=> b==null||(dir>0?r[k]>b[k]:r[k]<b[k]) ? r : b, null);
+  return { rows, n:hiR.length, his:hiR.map(r=>r.hi), los:loR.map(r=>r.lo), prs:prR.map(r=>r.pr),
+    recHi:best(hiR,'hi',1), recColdHi:best(hiR,'hi',-1), recLo:best(loR,'lo',-1), recWarmLo:best(loR,'lo',1),
+    recPr:best(prR,'pr',1), recSn:best(snR,'sn',1), firstYear: rows.length ? rows[0].y : START_YEAR,
+    wetFrac: prR.length ? prR.filter(r=>r.pr>=RAIN_MM).length/prR.length : 0 };
+}
+// merged daily series: archive + forecast past days (archive lags ~5 days)
+function merged(date){
+  const H=S.H, fc=S.fc, i = H ? H.idx[date] : undefined;
+  let hi = i!=null ? H.hi[i] : null, lo = i!=null ? H.lo[i] : null, pr = i!=null ? H.pr[i] : null;
+  if(hi==null || pr==null){ const j = fc.daily.time.indexOf(date); if(j>=0){ hi = hi ?? fc.daily.temperature_2m_max[j]; lo = lo ?? fc.daily.temperature_2m_min[j]; pr = pr ?? fc.daily.precipitation_sum[j]; } }
+  return {hi, lo, pr};
+}
+
+// ---------- outlier engine ----------
+function dayLabel(date, today){
+  if(date===today) return 'Today';
+  if(date===addDays(today,1)) return 'Tomorrow';
+  return DOWS[parseD(date).getDay()];
+}
+function analyzeDay(date, f, label){
+  const md = date.slice(5), yr = +date.slice(0,4), D = dayDist(md, yr), ev = [];
+  if(!D.n) return {D, ev};
+  const since = `since ${D.firstYear}`, nm = mdPretty(md);
+  if(f.hi!=null){
+    const z = (f.hi-mean(D.his))/sd(D.his), p = pctRank(D.his, f.hi);
+    if(f.hi > D.recHi.hi) ev.push({type:'recHi', g:'record-warm highs possible', short:`${label} ${fT(f.hi)} (record ${fT(D.recHi.hi)}, ${D.recHi.y})`, score:10+z, k:'warm', icon:'🔥', title:`${label}: record-warm high possible`, text:`Forecast high of ${fT(f.hi)} would top the ${nm} record of ${fT(D.recHi.hi)} set in ${D.recHi.y}.`});
+    else if(f.hi < D.recColdHi.hi) ev.push({type:'recColdHi', g:'coldest afternoons on record for these dates', short:`${label} ${fT(f.hi)} (prev. ${fT(D.recColdHi.hi)}, ${D.recColdHi.y})`, score:10-z, k:'cold', icon:'🥶', title:`${label}: coldest ${nm} high on record`, text:`Forecast high of just ${fT(f.hi)} would be colder than any ${nm} afternoon ${since} (prev. ${fT(D.recColdHi.hi)}, ${D.recColdHi.y}).`});
+    else if(p>=0.9 || z>=1.4) ev.push({type:'warmHi', g:'unusually warm afternoons', short:`${label} ${fT(f.hi)} (warmer than ${pct(p)}%)`, score:2*z, k:'warm', icon:'🌡️', title:`${label}: unusually warm`, text:`High of ${fT(f.hi)} is warmer than ${pct(p)}% of ${nm}s ${since}. Record: ${fT(D.recHi.hi)} (${D.recHi.y}).`});
+    else if(p<=0.1 || z<=-1.4) ev.push({type:'coldHi', g:'unusually chilly afternoons', short:`${label} ${fT(f.hi)} (colder than ${pct(1-p)}%)`, score:-2*z, k:'cold', icon:'🧊', title:`${label}: unusually chilly`, text:`High of ${fT(f.hi)} is colder than ${pct(1-p)}% of ${nm}s ${since}.`});
+  }
+  if(f.lo!=null){
+    const z = (f.lo-mean(D.los))/sd(D.los), p = pctRank(D.los, f.lo);
+    if(f.lo < D.recLo.lo) ev.push({type:'recLo', g:'record lows possible', short:`${label} ${fT(f.lo)} (record ${fT(D.recLo.lo)}, ${D.recLo.y})`, score:10-z, k:'cold', icon:'❄️', title:`${label}: record low possible`, text:`Forecast low of ${fT(f.lo)} would break the ${nm} record of ${fT(D.recLo.lo)} (${D.recLo.y}).`});
+    else if(f.lo > D.recWarmLo.lo) ev.push({type:'recWarmLo', g:'warmest nights on record for these dates', short:`${label} low ${fT(f.lo)} (prev. ${fT(D.recWarmLo.lo)}, ${D.recWarmLo.y})`, score:9+z, k:'warm', icon:'🌙', title:`${label}: warmest ${nm} night on record`, text:`Low of only ${fT(f.lo)} — no ${nm} ${since} has stayed that warm overnight (prev. ${fT(D.recWarmLo.lo)}, ${D.recWarmLo.y}).`});
+    else if(p<=0.07 || z<=-1.5) ev.push({type:'coldLo', g:'unusually cold nights', short:`${label} ${fT(f.lo)} (colder than ${pct(1-p)}%)`, score:-1.8*z, k:'cold', icon:'🧊', title:`${label}: cold night`, text:`Low of ${fT(f.lo)} is colder than ${pct(1-p)}% of ${nm} nights ${since}.`});
+    else if(p>=0.93 || z>=1.5) ev.push({type:'warmLo', g:'unusually mild nights', short:`${label} ${fT(f.lo)} (warmer than ${pct(p)}%)`, score:1.8*z, k:'warm', icon:'🌙', title:`${label}: mild night`, text:`Low of ${fT(f.lo)} is warmer than ${pct(p)}% of ${nm} nights ${since}.`});
+  }
+  if(f.pr!=null && f.pr>=1 && D.prs.length){
+    const p = pctRank(D.prs, f.pr);
+    if(D.recPr && f.pr > D.recPr.pr) ev.push({type:'recPr', g:'record rainfall possible', short:`${label} ${fP(f.pr)} (prev. ${fP(D.recPr.pr)}, ${D.recPr.y})`, score:11, k:'wet', icon:'🌧️', title:`${label}: record rainfall possible`, text:`${fP(f.pr)} forecast — more than any ${nm} ${since} (prev. ${fP(D.recPr.pr)}, ${D.recPr.y}).`});
+    else if(p>=0.9) ev.push({type:'wet', g:'unusually wet days', short:`${label} ${fP(f.pr)} (wetter than ${pct(p)}%)`, score:3+6*(p-0.9)*10, k:'wet', icon:'☔', title:`${label}: unusually wet`, text:`${fP(f.pr)} forecast — wetter than ${pct(p)}% of ${nm}s ${since}. Only ${pct(D.wetFrac)}% of ${nm}s see measurable rain.`});
+  }
+  if(f.sn!=null && f.sn>=1 && D.recSn){
+    if(f.sn > D.recSn.sn) ev.push({type:'recSn', g:'record snowfall possible', short:`${label} ${fSnow(f.sn)} (prev. ${fSnow(D.recSn.sn)}, ${D.recSn.y})`, score:12, k:'snow', icon:'🌨️', title:`${label}: record snowfall possible`, text:`${fSnow(f.sn)} forecast would beat the ${nm} record of ${fSnow(D.recSn.sn)} (${D.recSn.y}).`});
+  }
+  return {D, ev};
+}
+function recentEvents(today){
+  const H=S.H, ev=[];
+  // last 30 days temperature anomaly
+  let s=0, n=0;
+  for(let k=1;k<=30;k++){ const d=addDays(today,-k), m=merged(d); if(m.hi!=null){ s += m.hi - H.norm[doyOf(d.slice(5))].hi; n++; } }
+  if(n>=20){ const a=s/n; if(Math.abs(TD(a))>=3) ev.push({score:2+Math.abs(TD(a))/1.5, k:a>0?'warm':'cold', icon:a>0?'📈':'📉', title:`Past 30 days: ${a>0?'running warm':'running cool'}`, text:`Daytime highs have averaged ${fTD(Math.abs(a)).replace('+','')} ${a>0?'above':'below'} normal over the last month.`}); }
+  // days since measurable rain
+  let dry=0; for(let k=1;k<1500;k++){ const m=merged(addDays(today,-k)); if(m.pr==null) break; if(m.pr>=RAIN_MM) break; dry++; }
+  if(dry>=30) ev.push({score:2+dry/30, k:'info', icon:'🏜️', title:`${dry} days without measurable rain`, text:`The last day with at least 0.01″ of rain was ${mdPretty(addDays(today,-dry-1).slice(5))}.`});
+  // year to date precipitation
+  const yr=+today.slice(0,4); let ytd=0, ok=true;
+  for(let d=yr+'-01-01'; d<today; d=addDays(d,1)){ const m=merged(d); if(m.pr==null){ ok=false; break; } ytd+=m.pr; }
+  if(ok){
+    const td=doyOf(today.slice(5)), tots=[];
+    for(const y of H.years.filter(y=>y>=H.normFrom)){ let t=0; for(let d=y+'-01-01', i=H.idx[d]; i!=null && H.doy[i]<td && H.year[i]===y; i++) t+=H.pr[i]||0; tots.push(t); }
+    const nm = mean(tots), r = nm>0 ? ytd/nm : 1;
+    S.ytd = {ytd, nm, r};
+    if(nm>5 && (r<=0.65 || r>=1.4)) ev.push({score:2+Math.abs(r-1)*4, k:r<1?'info':'wet', icon:r<1?'🌵':'💧', title:`Year-to-date rainfall ${pct(r)}% of normal`, text:`${fPbig(ytd)} so far this year vs. ${fPbig(nm)} normally by ${mdPretty(today.slice(5))}.`});
+  }
+  return ev;
+}
+
+// ---------- rendering: dashboard ----------
+function renderHero(){
+  const fc=S.fc, c=fc.current, d=fc.daily, today=c.time.slice(0,10), ti=d.time.indexOf(today);
+  const hero=$('hero');
+  hero.classList.toggle('night', !c.is_day);
+  hero.innerHTML = `
+    <div class="loc">${esc(S.loc.name)}${S.loc.region?`<span style="opacity:.75;font-weight:500">, ${esc(S.loc.region)}</span>`:''}</div>
+    <div class="when">${DOWS[parseD(today).getDay()]}, ${MONTHS_L[+today.slice(5,7)-1]} ${+today.slice(8)} · as of ${hhmm(c.time)} · ${S.refreshErr ? 'couldn\'t refresh, will retry' : 'refreshed '+clock(S.lastRefresh)}</div>
+    <div class="hero-main">
+      <div class="icon">${icon(c.weather_code, c.is_day)}</div>
+      <div>
+        <div class="temp">${fT(c.temperature_2m)}</div>
+      </div>
+      <div>
+        <div class="cond">${WMO[c.weather_code]||'—'}</div>
+        <div class="hl">Feels like ${fT(c.apparent_temperature)}</div>
+        <div class="hl">H ${fT(d.temperature_2m_max[ti])} · L ${fT(d.temperature_2m_min[ti])}</div>
+        <div id="hero-status" style="margin-top:6px"></div>
+      </div>
+    </div>
+    <div class="metrics">
+      <div class="metric"><span>Wind</span><b>${fW(c.wind_speed_10m)} ${compass(c.wind_direction_10m)}</b><span>gusts ${fW(c.wind_gusts_10m)}</span></div>
+      <div class="metric"><span>Humidity</span><b>${c.relative_humidity_2m}%</b><span>dew pt ${fT(c.dew_point_2m)}</span></div>
+      <div class="metric"><span>Rain chance</span><b>${d.precipitation_probability_max[ti] ?? 0}%</b><span>${fP(d.precipitation_sum[ti])} expected</span></div>
+      <div class="metric"><span>UV index</span><b>${d.uv_index_max[ti]!=null?Math.round(d.uv_index_max[ti]):'—'}</b><span>${uvLabel(d.uv_index_max[ti])}</span></div>
+      <div class="metric"><span>Pressure</span><b>${S.units==='F'?(c.pressure_msl*0.02953).toFixed(2)+' inHg':Math.round(c.pressure_msl)+' hPa'}</b><span>cloud ${c.cloud_cover}%</span></div>
+      <div class="metric"><span>Sun</span><b>${hhmm(d.sunrise[ti])}</b><span>sets ${hhmm(d.sunset[ti])}</span></div>
+    </div>`;
+}
+const uvLabel = u => u==null?'':u<3?'Low':u<6?'Moderate':u<8?'High':u<11?'Very high':'Extreme';
+
+function renderHourly(){
+  const h=S.fc.hourly, now=S.fc.current.time.slice(0,13);
+  let i0 = h.time.findIndex(t=>t.slice(0,13)>=now); if(i0<0) i0=0;
+  let out='';
+  for(let i=i0;i<Math.min(i0+24,h.time.length);i++){
+    const pp = h.precipitation_probability[i];
+    out += `<div class="hour"><div class="t">${i===i0?'Now':hLabel(h.time[i])}</div>${icon(h.weather_code[i], h.is_day[i])}<div class="v">${fT(h.temperature_2m[i])}</div><div class="p">${pp>=10?pp+'%':''}</div></div>`;
+  }
+  $('hourly').innerHTML = out;
+}
+
+function renderDays(){
+  const d=S.fc.daily, today=S.fc.current.time.slice(0,10), ti=d.time.indexOf(today);
+  let out='';
+  for(let i=ti+1;i<=ti+5 && i<d.time.length;i++){
+    const date=d.time[i], md=date.slice(5);
+    let nrm='', flag='';
+    if(S.H){
+      const n=S.H.norm[doyOf(md)], dh=d.temperature_2m_max[i]-n.hi;
+      nrm = `Normal ${fT(n.hi)} / ${fT(n.lo)} · <span class="${dh>=0?'up':'down'}">${fTD(dh)}</span>`;
+      const ev = (S.dayEvents && S.dayEvents[date]) || [];
+      if(ev.length){ const e=ev.sort((a,b)=>b.score-a.score)[0]; const FL={recHi:'Record heat',warmHi:'Hot',recColdHi:'Record cold',coldHi:'Chilly',recLo:'Record low',coldLo:'Cold night',recWarmLo:'Record-warm night',warmLo:'Mild night',recPr:'Record rain',wet:'Wet',recSn:'Record snow'};
+        flag=`<span class="flag ${e.k==='cold'?'cool':e.k==='warm'?'warm':'wet'}">${FL[e.type]||'Outlier'}</span>`; }
+    }
+    out += `<div class="day">${flag}
+      <div><div class="dn">${dayLabel(date,today)}</div><div class="dd">${mdPretty(md)}</div></div>
+      ${icon(d.weather_code[i],1)}
+      <div><div><span class="hi">${fT(d.temperature_2m_max[i])}</span> <span class="lo">${fT(d.temperature_2m_min[i])}</span></div>
+      <div class="dd">${WMO[d.weather_code[i]]||''}</div>
+      <div class="pp">${d.precipitation_probability_max[i]>=10?'💧 '+d.precipitation_probability_max[i]+'%'+(d.precipitation_sum[i]>=0.25?' · '+fP(d.precipitation_sum[i]):''):'&nbsp;'}</div>
+      <div class="nrm">${nrm}</div></div>
+    </div>`;
+  }
+  $('days').innerHTML = out;
+}
+
+function renderComparison(){
+  const fc=S.fc, d=fc.daily, today=fc.current.time.slice(0,10), ti=d.time.indexOf(today), md=today.slice(5);
+  const f = {hi:d.temperature_2m_max[ti], lo:d.temperature_2m_min[ti], pr:d.precipitation_sum[ti], sn:d.snowfall_sum[ti]};
+  const {D} = analyzeDay(today, f, 'Today'), n = S.H.norm[doyOf(md)];
+  const z = (f.hi-mean(D.his))/sd(D.his), p = pctRank(D.his, f.hi);
+  const rank = D.his.filter(v=>v>f.hi).length+1;
+  let lab, cls;
+  if(f.hi>D.recHi.hi){ lab='Record warm'; cls='warm'; }
+  else if(f.hi<D.recColdHi.hi){ lab='Record cold'; cls='cold'; }
+  else if(z>=1.5){ lab='Historical outlier · warm'; cls='warm'; }
+  else if(z<=-1.5){ lab='Historical outlier · cold'; cls='cold'; }
+  else if(z>=0.75){ lab='Warmer than usual'; cls='warm'; }
+  else if(z<=-0.75){ lab='Cooler than usual'; cls='cold'; }
+  else { lab='Near normal'; cls='ok'; }
+  const isOut = Math.abs(z)>=1.5 || f.hi>D.recHi.hi || f.hi<D.recColdHi.hi;
+  $('hero-status').innerHTML = `<span class="status">${isOut?'⚠️':cls==='ok'?'✓':cls==='warm'?'▲':'▼'} ${lab} for ${mdPretty(md)}</span>`;
+  $('cmp-sub').textContent = `Today's forecast vs. every ${mdLong(md)} since ${D.firstYear} (${D.n} years)`;
+  const dh=f.hi-n.hi, dl=f.lo-n.lo;
+  const rankTxt = rank<=Math.ceil(D.n/2) ? `${ord(rank)} warmest of ${D.n+1}` : `${ord(D.n+2-rank)} coolest of ${D.n+1}`;
+  $('today-cmp').innerHTML = `
+    <div class="cmp">
+      <div class="stat"><div class="k">Forecast high</div><div class="v">${fT(f.hi)}</div><div class="d">Normal ${fT(n.hi)} · <span class="${dh>=0?'up':'down'}">${fTD(dh)}</span></div></div>
+      <div class="stat"><div class="k">Forecast low</div><div class="v">${fT(f.lo)}</div><div class="d">Normal ${fT(n.lo)} · <span class="${dl>=0?'up':'down'}">${fTD(dl)}</span></div></div>
+      <div class="stat"><div class="k">Where today ranks</div><div class="v">${pct(p)}<span style="font-size:15px">th pct</span></div><div class="d">Would be the ${rankTxt} ${mdPretty(md)}s</div></div>
+    </div>
+    <table class="mini">
+      <tr><th>On this date</th><th>Value</th><th>Year</th></tr>
+      <tr><td>🔥 Record high</td><td>${fT(D.recHi.hi)}</td><td>${D.recHi.y}</td></tr>
+      <tr><td>❄️ Record low</td><td>${fT(D.recLo.lo)}</td><td>${D.recLo.y}</td></tr>
+      <tr><td>🥶 Coldest afternoon</td><td>${fT(D.recColdHi.hi)}</td><td>${D.recColdHi.y}</td></tr>
+      <tr><td>🌙 Warmest night</td><td>${fT(D.recWarmLo.lo)}</td><td>${D.recWarmLo.y}</td></tr>
+      <tr><td>🌧️ Wettest</td><td>${D.recPr && D.recPr.pr>=RAIN_MM ? fP(D.recPr.pr) : 'never measurable'}</td><td>${D.recPr && D.recPr.pr>=RAIN_MM ? D.recPr.y : '—'}</td></tr>
+      ${D.recSn && D.recSn.sn>=0.5 ? `<tr><td>🌨️ Snowiest</td><td>${fSnow(D.recSn.sn)}</td><td>${D.recSn.y}</td></tr>`:''}
+      <tr><td>☔ Chance of measurable rain</td><td>${pct(D.wetFrac)}%</td><td>historically</td></tr>
+    </table>`;
+}
+
+function renderOutliers(){
+  const fc=S.fc, d=fc.daily, today=fc.current.time.slice(0,10), ti=d.time.indexOf(today);
+  let all=[]; S.dayEvents={};
+  for(let i=ti;i<=ti+5 && i<d.time.length;i++){
+    const date=d.time[i];
+    const {ev} = analyzeDay(date, {hi:d.temperature_2m_max[i], lo:d.temperature_2m_min[i], pr:d.precipitation_sum[i], sn:d.snowfall_sum[i]}, dayLabel(date,today));
+    S.dayEvents[date]=ev.slice(); all=all.concat(ev);
+  }
+  // collapse the same kind of outlier across several days into one item
+  const groups = {}; all.forEach(e=>(groups[e.type] ||= []).push(e));
+  all = Object.values(groups).map(g => g.length===1 ? g[0] : ({
+    k:g[0].k, icon:g[0].icon, score:Math.max(...g.map(e=>e.score))+g.length*0.5,
+    title:`${g.length} days: ${g[0].g}`,
+    text: g.map(e=>e.short).join(' · ') + '.'
+  }));
+  all = all.concat(recentEvents(today)).sort((a,b)=>b.score-a.score).slice(0,6);
+  if(!all.length){
+    const md=today.slice(5), D=dayDist(md,+today.slice(0,4));
+    all=[{k:'info',icon:'✓',title:'Nothing unusual this week',text:`Every day in the forecast falls inside the normal historical range. For perspective, the ${mdPretty(md)} record high is ${fT(D.recHi.hi)} (${D.recHi.y}) and record low ${fT(D.recLo.lo)} (${D.recLo.y}).`}];
+  }
+  $('outliers').innerHTML = all.map(e=>`<div class="ol ${e.k}"><div class="dot">${e.icon}</div><div><b>${esc(e.title)}</b><p>${esc(e.text)}</p></div></div>`).join('');
+}
+
+// ---------- charts ----------
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function baseOpts(extra={}){
+  const ink2=css('--ink2'), line=css('--line');
+  return Object.assign({
+    responsive:true, maintainAspectRatio:false, animation:false,
+    interaction:{mode:'index', intersect:false},
+    plugins:{ legend:{display:false}, tooltip:{ backgroundColor:css('--panel'), titleColor:css('--ink'), bodyColor:css('--ink2'), borderColor:line, borderWidth:1, padding:10, boxPadding:4, usePointStyle:true } },
+    scales:{
+      x:{ grid:{display:false}, ticks:{color:ink2, maxRotation:0, autoSkipPadding:14}, border:{color:line} },
+      y:{ grid:{color:line}, ticks:{color:ink2}, border:{display:false} }
+    }
+  }, extra);
+}
+function mkChart(id, cfg){
+  if(S.charts[id]) S.charts[id].destroy();
+  const el=$(id); if(!el || !window.Chart) return;
+  S.charts[id] = new Chart(el, cfg);
+}
+const lineDS = (label, data, color, o={}) => Object.assign({label, data, borderColor:color, backgroundColor:color, borderWidth:2, pointRadius:0, pointHoverRadius:4, tension:.25, spanGaps:true}, o);
+const trendDS = (label, data) => ({label, data, borderColor:css('--normal'), borderWidth:1.5, borderDash:[5,4], pointRadius:0, pointHoverRadius:0, fill:false});
+const tooltipT = ctx => `${ctx.dataset.label}: ${ctx.parsed.y==null?'—':Math.round(ctx.parsed.y)+'°'}`;
+
+function chartForecast(){
+  if(!S.H) return;
+  const d=S.fc.daily, today=S.fc.current.time.slice(0,10), ti=d.time.indexOf(today);
+  const idx=[]; for(let i=ti;i<=ti+5&&i<d.time.length;i++) idx.push(i);
+  const labels = idx.map(i=>dayLabel(d.time[i],today));
+  const N = idx.map(i=>S.H.norm[doyOf(d.time[i].slice(5))]);
+  mkChart('c-fc', { type:'line', data:{ labels, datasets:[
+    {label:'Typical low (10th pct)', data:N.map(n=>T(n.lo10)), borderWidth:0, pointRadius:0, fill:false},
+    {label:'Typical high (90th pct)', data:N.map(n=>T(n.hi90)), borderWidth:0, pointRadius:0, backgroundColor:css('--band'), fill:'-1'},
+    trendDS('Normal high', N.map(n=>T(n.hi))),
+    trendDS('Normal low', N.map(n=>T(n.lo))),
+    lineDS('Forecast high', idx.map(i=>T(d.temperature_2m_max[i])), css('--warm'), {pointRadius:4, pointBorderColor:css('--panel'), pointBorderWidth:2}),
+    lineDS('Forecast low', idx.map(i=>T(d.temperature_2m_min[i])), css('--cool'), {pointRadius:4, pointBorderColor:css('--panel'), pointBorderWidth:2}),
+  ]}, options: baseOpts({ plugins:{...baseOpts().plugins, tooltip:{...baseOpts().plugins.tooltip, callbacks:{label:tooltipT}}}, scales:{...baseOpts().scales, y:{...baseOpts().scales.y, ticks:{color:css('--ink2'), callback:v=>v+'°'}}} }) });
+}
+
+// ---------- history page ----------
+function annualStats(){
+  const H=S.H, allHi=[], allLo=[];
+  for(let i=0;i<H.time.length;i++){ const y=H.year[i]; if(y>=H.normFrom&&y<=H.normTo){ if(H.hi[i]!=null) allHi.push(H.hi[i]); if(H.lo[i]!=null) allLo.push(H.lo[i]); } }
+  allHi.sort((a,b)=>a-b); allLo.sort((a,b)=>a-b);
+  const hot = quant(allHi,.95), cold = quant(allLo,.05);
+  const Y = {}; H.years.forEach(y=>Y[y]={t:0,n:0,pr:0,hot:0,cold:0});
+  for(let i=0;i<H.time.length;i++){
+    const r=Y[H.year[i]]; if(!r) continue;
+    const m = H.mean[i]!=null ? H.mean[i] : (H.hi[i]!=null&&H.lo[i]!=null ? (H.hi[i]+H.lo[i])/2 : null);
+    if(m!=null){ r.t+=m; r.n++; }
+    r.pr += H.pr[i]||0;
+    if(H.hi[i]!=null && H.hi[i]>=hot) r.hot++;
+    if(H.lo[i]!=null && H.lo[i]<=cold) r.cold++;
+  }
+  return { hot, cold, rows: H.years.map(y=>({y, t:Y[y].t/Y[y].n, pr:Y[y].pr, hot:Y[y].hot, cold:Y[y].cold})) };
+}
+function renderHistory(){
+  if(!S.H) return;
+  $('hist-loading').classList.add('hidden'); $('hist-body').classList.remove('hidden');
+  const H=S.H, A=annualStats(), rows=A.rows, xs=rows.map(r=>r.y), today=S.fc.current.time.slice(0,10);
+  S.annual = A;
+  const regT = linreg(xs, rows.map(r=>r.t)), regP = linreg(xs, rows.map(r=>r.pr)), regH=linreg(xs, rows.map(r=>r.hot)), regC=linreg(xs, rows.map(r=>r.cold));
+  const first=rows[0].y, last=rows[rows.length-1].y, span=last-first;
+  const recent=rows.filter(r=>r.y>last-10), early=rows.filter(r=>r.y<first+30);
+  const warmest = rows.reduce((b,r)=>r.t>b.t?r:b), wettest=rows.reduce((b,r)=>r.pr>b.pr?r:b), driest=rows.reduce((b,r)=>r.pr<b.pr?r:b);
+  // all-time extremes
+  let mx=null, mn=null, mp=null;
+  for(let i=0;i<H.time.length;i++){ if(H.hi[i]!=null&&(mx==null||H.hi[i]>H.hi[mx])) mx=i; if(H.lo[i]!=null&&(mn==null||H.lo[i]<H.lo[mn])) mn=i; if(H.pr[i]!=null&&(mp==null||H.pr[i]>H.pr[mp])) mp=i; }
+  const dFmt = i => { const s=H.time[i]; return `${mdPretty(s.slice(5))}, ${s.slice(0,4)}`; };
+  $('glance-sub').textContent = `${S.loc.name} · daily records ${first}–${last}, normals ${H.normFrom}–${H.normTo}`;
+  const warmChange = regT.slope*10;
+  $('kpis').innerHTML = [
+    ['Warming trend', `${fTD(warmChange)}<span style="font-size:14px"> /decade</span>`, `${fTD(regT.slope*span)} since ${first} (linear fit)`],
+    ['Last 10 yrs vs. first 30', fTD(mean(recent.map(r=>r.t))-mean(early.map(r=>r.t))), `annual mean temperature`],
+    ['Hottest day on record', fT(H.hi[mx]), dFmt(mx)],
+    ['Coldest night on record', fT(H.lo[mn]), dFmt(mn)],
+    ['Wettest day on record', fP(H.pr[mp]), dFmt(mp)],
+    ['Warmest year', fT(warmest.t), `${warmest.y} annual mean`],
+    ['Wettest / driest year', `${fPbig(wettest.pr)} / ${fPbig(driest.pr)}`, `${wettest.y} / ${driest.y}`],
+    ['Year-to-date rain', S.ytd?fPbig(S.ytd.ytd):'—', S.ytd?`${pct(S.ytd.r)}% of normal (${fPbig(S.ytd.nm)})`:''],
+  ].map(([k,v,d])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
+
+  $('sub-annual').textContent = `Mean of daily average temperature, ${first}–${last} · trend ${fTD(warmChange)} per decade`;
+  mkChart('c-annual', {type:'line', data:{labels:xs, datasets:[
+    lineDS('Annual mean', rows.map(r=>T(r.t)), css('--warm'), {pointRadius:2.5, tension:0}),
+    trendDS('Trend', xs.map(x=>T(regT.at(x))))
+  ]}, options: tOpts(1)});
+
+  const pAvg = mean(rows.map(r=>r.pr));
+  $('sub-precip').textContent = `Average ${fPbig(pAvg)}/yr · trend ${regP.slope*10>=0?'+':''}${S.units==='F'?(regP.slope*10/25.4).toFixed(2)+'″':(regP.slope*10).toFixed(0)+' mm'} per decade`;
+  mkChart('c-precip', {type:'bar', data:{labels:xs, datasets:[
+    {type:'line', order:0, ...trendDS('Trend', xs.map(x=>P(regP.at(x))))},
+    {label:'Total', data:rows.map(r=>P(r.pr)), backgroundColor:css('--wet'), borderRadius:{topLeft:3,topRight:3}, order:1, borderSkipped:'bottom', barPercentage:.85, categoryPercentage:.9}
+  ]}, options: pOpts()});
+
+  $('sub-hot').textContent = `Days with a high of ${fT(A.hot)} or more (hottest 5% of days in the normal period) · ${regH.slope*10>=0?'+':''}${(regH.slope*10).toFixed(1)} days per decade`;
+  mkChart('c-hot', {type:'bar', data:{labels:xs, datasets:[
+    {type:'line', order:0, ...trendDS('Trend', xs.map(x=>Math.max(0,regH.at(x))))},
+    {label:'Days', data:rows.map(r=>r.hot), backgroundColor:css('--warm'), borderRadius:{topLeft:3,topRight:3}, order:1, borderSkipped:'bottom', barPercentage:.85, categoryPercentage:.9}
+  ]}, options: cOpts()});
+  $('sub-cold').textContent = `Nights with a low of ${fT(A.cold)} or less (coldest 5% in the normal period) · ${regC.slope*10>=0?'+':''}${(regC.slope*10).toFixed(1)} nights per decade`;
+  mkChart('c-cold', {type:'bar', data:{labels:xs, datasets:[
+    {type:'line', order:0, ...trendDS('Trend', xs.map(x=>Math.max(0,regC.at(x))))},
+    {label:'Nights', data:rows.map(r=>r.cold), backgroundColor:css('--cool'), borderRadius:{topLeft:3,topRight:3}, order:1, borderSkipped:'bottom', barPercentage:.85, categoryPercentage:.9}
+  ]}, options: cOpts()});
+
+  // past 12 months
+  const labels=[], hi=[], b10=[], b90=[], nh=[];
+  for(let k=365;k>=1;k--){ const d=addDays(today,-k), n=H.norm[doyOf(d.slice(5))], m=merged(d);
+    labels.push(mdPretty(d.slice(5))+(d.slice(5)==='01-01'?' '+d.slice(0,4):'')); hi.push(T(m.hi)); b10.push(T(n.hi10)); b90.push(T(n.hi90)); nh.push(T(n.hi)); }
+  mkChart('c-12mo', {type:'line', data:{labels, datasets:[
+    {label:'10th pct', data:b10, borderWidth:0, pointRadius:0, fill:false},
+    {label:'90th pct', data:b90, borderWidth:0, pointRadius:0, backgroundColor:css('--band'), fill:'-1'},
+    trendDS('Normal high', nh),
+    lineDS('Daily high', hi, css('--warm'), {borderWidth:1.5, tension:.1})
+  ]}, options: tOpts(12)});
+
+  // monthly climate
+  const mo = Array.from({length:12}, ()=>({hi:[],lo:[],pr:{}})), cur = Array.from({length:12}, ()=>({hi:[],lo:[],pr:0,n:0}));
+  const thisYear = +today.slice(0,4);
+  for(let i=0;i<H.time.length;i++){ const y=H.year[i], m=+H.time[i].slice(5,7)-1;
+    if(y>=H.normFrom&&y<=H.normTo){ if(H.hi[i]!=null) mo[m].hi.push(H.hi[i]); if(H.lo[i]!=null) mo[m].lo.push(H.lo[i]); mo[m].pr[y]=(mo[m].pr[y]||0)+(H.pr[i]||0); } }
+  for(let d=thisYear+'-01-01'; d<today; d=addDays(d,1)){ const m=+d.slice(5,7)-1, v=merged(d); if(v.hi!=null) cur[m].hi.push(v.hi); if(v.lo!=null) cur[m].lo.push(v.lo); if(v.pr!=null){ cur[m].pr+=v.pr; cur[m].n++; } }
+  const curMonth = +today.slice(5,7)-1;
+  $('sub-month').textContent = `${H.normFrom}–${H.normTo} normals, with ${thisYear} so far (purple)`;
+  mkChart('c-month-t', {type:'line', data:{labels:MONTHS, datasets:[
+    lineDS('Avg high', mo.map(m=>T(mean(m.hi))), css('--warm'), {pointRadius:3}),
+    lineDS('Avg low', mo.map(m=>T(mean(m.lo))), css('--cool'), {pointRadius:3}),
+    lineDS(`${thisYear} high`, cur.map((m,i)=>m.hi.length && i<=curMonth ? T(mean(m.hi)) : null), css('--violet'), {pointRadius:3, borderWidth:1.5, spanGaps:false}),
+    lineDS(`${thisYear} low`, cur.map((m,i)=>m.lo.length && i<=curMonth ? T(mean(m.lo)) : null), css('--violet'), {pointRadius:3, borderWidth:1.5, borderDash:[3,3], spanGaps:false}),
+  ]}, options: tOpts(12)});
+  $('sub-month-p').textContent = `Average monthly total ${H.normFrom}–${H.normTo}, with ${thisYear} so far (${MONTHS[curMonth]} is partial)`;
+  mkChart('c-month-p', {type:'bar', data:{labels:MONTHS, datasets:[
+    {label:'Normal', data:mo.map(m=>P(mean(Object.values(m.pr)))), backgroundColor:css('--wet'), borderRadius:{topLeft:3,topRight:3}, borderSkipped:'bottom'},
+    {label:String(thisYear), data:cur.map((m,i)=>i<=curMonth&&m.n?P(m.pr):null), backgroundColor:css('--violet'), borderRadius:{topLeft:3,topRight:3}, borderSkipped:'bottom'}
+  ]}, options: pOpts()});
+
+  setupPicker(today);
+  renderThisDay();
+}
+function tOpts(maxTicks){ const b=baseOpts(); return baseOpts({ plugins:{...b.plugins, tooltip:{...b.plugins.tooltip, callbacks:{label:tooltipT}}}, scales:{ x:{...b.scales.x, ticks:{...b.scales.x.ticks, maxTicksLimit:maxTicks>1?maxTicks:10}}, y:{...b.scales.y, ticks:{color:css('--ink2'), callback:v=>v+'°'}} } }); }
+function pOpts(){ const b=baseOpts(); return baseOpts({ plugins:{...b.plugins, tooltip:{...b.plugins.tooltip, callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y==null?'—':(S.units==='F'?ctx.parsed.y.toFixed(2)+'″':ctx.parsed.y.toFixed(1)+' mm')}`}}}, scales:{ x:{...b.scales.x, ticks:{...b.scales.x.ticks, maxTicksLimit:12}}, y:{...b.scales.y, beginAtZero:true, ticks:{color:css('--ink2'), callback:v=>v+(S.units==='F'?'″':'')}} } }); }
+function cOpts(){ const b=baseOpts(); return baseOpts({ plugins:{...b.plugins, tooltip:{...b.plugins.tooltip, callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y==null?'—':Math.round(ctx.parsed.y)}`}}}, scales:{ x:{...b.scales.x, ticks:{...b.scales.x.ticks, maxTicksLimit:12}}, y:{...b.scales.y, beginAtZero:true, ticks:{color:css('--ink2'), precision:0}} } }); }
+
+function setupPicker(today){
+  if(!S.pick) S.pick = today.slice(5);
+  const pm=$('pm'), pd=$('pd');
+  pm.innerHTML = MONTHS_L.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}">${m}</option>`).join('');
+  const fillDays = () => { const m=+pm.value, dim=[31,29,31,30,31,30,31,31,30,31,30,31][m-1], cur=pd.value; pd.innerHTML=''; for(let d=1;d<=dim;d++) pd.insertAdjacentHTML('beforeend', `<option value="${String(d).padStart(2,'0')}">${d}</option>`); if(cur && +cur<=dim) pd.value=cur; };
+  pm.value = S.pick.slice(0,2); fillDays(); pd.value = S.pick.slice(3,5);
+  pm.onchange = () => { fillDays(); S.pick = pm.value+'-'+pd.value; renderThisDay(); };
+  pd.onchange = () => { S.pick = pm.value+'-'+pd.value; renderThisDay(); };
+  $('ptoday').onclick = () => { S.pick = today.slice(5); pm.value=S.pick.slice(0,2); fillDays(); pd.value=S.pick.slice(3,5); renderThisDay(); };
+}
+function renderThisDay(){
+  const H=S.H, md=S.pick, ids=(H.byMD[md]||[]).filter(i=>H.hi[i]!=null);
+  const today=S.fc.current.time.slice(0,10), isToday = md===today.slice(5);
+  $('thisday-title').textContent = `${mdLong(md)} through the years`;
+  const ys = ids.map(i=>H.year[i]), his=ids.map(i=>H.hi[i]), los=ids.map(i=>H.lo[i]);
+  if(isToday && !ys.includes(+today.slice(0,4))){
+    const ti=S.fc.daily.time.indexOf(today); ys.push(+today.slice(0,4)); his.push(S.fc.daily.temperature_2m_max[ti]); los.push(S.fc.daily.temperature_2m_min[ti]);
+  }
+  const rH=linreg(ys,his), rL=linreg(ys,los);
+  const lastIdx = ys.length-1;
+  mkChart('c-day', {type:'line', data:{labels:ys, datasets:[
+    lineDS('High', his.map(T), css('--warm'), {tension:0, borderWidth:1.5, pointRadius:ys.map((y,i)=>isToday&&i===lastIdx?6:2), pointBorderColor:css('--panel'), pointBorderWidth:ys.map((y,i)=>isToday&&i===lastIdx?2:0)}),
+    lineDS('Low', los.map(T), css('--cool'), {tension:0, borderWidth:1.5, pointRadius:ys.map((y,i)=>isToday&&i===lastIdx?6:2), pointBorderColor:css('--panel'), pointBorderWidth:ys.map((y,i)=>isToday&&i===lastIdx?2:0)}),
+    trendDS('High trend', ys.map(x=>T(rH.at(x)))),
+    trendDS('Low trend', ys.map(x=>T(rL.at(x)))),
+  ]}, options: (()=>{ const o=tOpts(14); o.plugins.tooltip.callbacks.title = items => items.length ? (items[0].label + (isToday && items[0].dataIndex===lastIdx ? ' (forecast)' : '')) : ''; return o; })()});
+  const recs = ids.map(i=>({y:H.year[i], hi:H.hi[i], lo:H.lo[i], pr:H.pr[i]||0}));
+  const top = (k,dir) => recs.slice().sort((a,b)=>dir*(b[k]-a[k])).slice(0,5);
+  const tbl = (title, list, f) => `<div><table class="mini"><tr><th>${title}</th><th>Year</th></tr>${list.map(r=>`<tr><td>${f(r)}</td><td>${r.y}</td></tr>`).join('')}</table></div>`;
+  const wet = top('pr',1).filter(r=>r.pr>=RAIN_MM);
+  $('day-tables').innerHTML =
+    tbl('Warmest highs', top('hi',1), r=>fT(r.hi)) +
+    tbl('Coldest lows', top('lo',-1), r=>fT(r.lo)) +
+    (wet.length ? tbl('Wettest', wet, r=>fP(r.pr)) : `<div><table class="mini"><tr><th>Wettest</th><th></th></tr><tr><td colspan="2">No measurable rain on ${mdPretty(md)} in the record.</td></tr></table></div>`);
+}
+
+// ---------- moon ----------
+// Times are worked out for the location's own calendar day and shown in its time zone.
+const tzClock = d => { try{ return d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit', timeZone:S.fc.timezone}).toLowerCase(); }catch(e){ return clock(d); } };
+const tzDate = d => { try{ return d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric', timeZone:S.fc.timezone}); }catch(e){ return d.toDateString(); } };
+const localMidnight = date => Date.UTC(+date.slice(0,4), +date.slice(5,7)-1, +date.slice(8,10)) - (S.fc.utc_offset_seconds||0)*1000;
+function renderMoon(){
+  const M = window.SkyMoon;
+  if(!M || !S.fc){ return; }
+  const today = S.fc.current.time.slice(0,10), south = S.loc.lat < 0;
+  const tonight = new Date(localMidnight(today) + 22*36e5);
+  const il = M.illumination(new Date()), name = M.phaseName(il.phase);
+  const tt = M.times(localMidnight(today), S.loc.lat, S.loc.lon);
+  const rs = tt.alwaysUp ? 'Up all day' : tt.alwaysDown ? 'Down all day' : '';
+  const full = M.nextPhase(new Date(), 0.5), nu = M.nextPhase(new Date(), 0);
+  const days = d => Math.max(0, Math.round((d - Date.now())/864e5));
+  const away = d => { const n=days(d); return n===0?'today':n===1?'tomorrow':'in '+n+' days'; };
+  let week = '';
+  for(let i=0;i<7;i++){
+    const date = addDays(today,i), at = new Date(localMidnight(date) + 22*36e5), m = M.illumination(at);
+    week += `<div class="n"><b>${i===0?'Tonight':DOWS[parseD(date).getDay()]}</b>${M.svg(m.phase,{size:34,south,title:M.phaseName(m.phase)})}${Math.round(m.fraction*100)}%</div>`;
+  }
+  $('moon').innerHTML = `
+    <div class="moon-wrap">
+      <button type="button" class="moonbtn" id="moon-play" title="Tap to play the moon's cycle" aria-label="Play the moon's cycle">${M.svg(il.phase,{size:96,south,title:name})}</button>
+      <div class="moon-main">
+        <div class="ph" id="moon-name">${name}</div>
+        <div class="il">${Math.round(il.fraction*100)}% lit now · ${Math.round(M.illumination(tonight).fraction*100)}% tonight</div>
+        <div class="il" style="font-size:13px;color:var(--muted)">${il.phase<0.5?'Waxing: growing toward full':'Waning: shrinking toward new'}</div>
+      </div>
+    </div>
+        <div class="moon-facts">
+          <div class="stat"><div class="k">Moonrise</div><div class="v" >${rs || (tt.rise ? tzClock(tt.rise) : '—')}</div></div>
+          <div class="stat"><div class="k">Moonset</div><div class="v" >${rs ? '' : (tt.set ? tzClock(tt.set) : '—')}</div></div>
+          <div class="stat"><div class="k">Next full moon</div><div class="v" >${full ? tzDate(full) : '—'}</div><div class="d">${full ? away(full) : ''}</div></div>
+          <div class="stat"><div class="k">Next new moon</div><div class="v" >${nu ? tzDate(nu) : '—'}</div><div class="d">${nu ? away(nu) : ''}</div></div>
+        </div>
+    <div class="moon-week">${week}</div>`;
+  $('moon-play').onclick = () => M.playCycle($('moon-play').querySelector('svg'), il.phase, ph => { $('moon-name').textContent = M.phaseName(ph); });
+}
+
+// ---------- iPhone app hook ----------
+// The iPhone app's native.js listens for this and hands the location, units, latest forecast
+// and the 30-year normals to the home screen widgets. On the web nothing listens.
+function notifyApp(){
+  if(!S.fc || !S.loc) return;
+  const today = S.fc.current.time.slice(0,10), normals = {};
+  if(S.H) for(let i=0;i<8;i++){ const date=addDays(today,i), n=S.H.norm[doyOf(date.slice(5))]; if(n) normals[date]={hi:+n.hi.toFixed(2), lo:+n.lo.toFixed(2)}; }
+  const {_retried, ...loc} = S.loc;
+  try{ window.dispatchEvent(new CustomEvent('skyline:update', {detail:{location:loc, units:S.units, timezone:S.fc.timezone, utcOffset:S.fc.utc_offset_seconds, normals, forecast:S.fc}})); }catch(e){}
+}
+
+// ---------- orchestration ----------
+let loadSeq = 0;
+async function load(loc){
+  const seq = ++loadSeq;
+  S.loc = loc; S.H = null; S.dayEvents = null; S.pick = null; S.ytd = null;
+  const {_retried, ...keep} = loc; store.set('wx-loc', keep);
+  $('foot-loc').textContent = `Location: ${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}.`;
+  $('hero').innerHTML = '<div class="loading" style="color:#fff"><span class="spinner"></span>Loading current conditions…</div>';
+  $('today-cmp').innerHTML = '<div class="loading"><span class="spinner"></span>Loading 75+ years of history…</div>';
+  $('outliers').innerHTML = '<div class="loading"><span class="spinner"></span>Crunching the records…</div>';
+  $('hist-loading').classList.remove('hidden'); $('hist-body').classList.add('hidden');
+  $('hist-loading').innerHTML = '<span class="spinner"></span>Loading daily records since 1950… this takes a few seconds the first time.';
+  try{
+    S.fc = await getJSON(fcURL(loc)); S.lastRefresh = new Date(); S.refreshErr = false;
+  }catch(e){
+    if(seq!==loadSeq) return;
+    $('hero').innerHTML = `<div class="err" style="color:#fff">Couldn't load the forecast (${esc(e.message)}). ${retryBtn}</div>`;
+    wireRetry();
+    return;
+  }
+  if(seq!==loadSeq) return;
+  renderHero(); renderHourly(); renderDays(); renderMoon(); notifyApp();
+  // history (cached per day)
+  const today = S.fc.current.time.slice(0,10), key = histKey(loc);
+  let daily = null; const c = store.get(key);
+  const cached = c && c.daily && c.daily.time && lastComplete(c.daily) >= 0 ? c.daily : null;
+  if(cached && c.fetched===today) daily = cached;
+  if(!daily && cached){
+    // Already have the long record: only download the days since the last complete one.
+    const end = addDays(today,-1), from = addDays(cached.time[lastComplete(cached)], 1);
+    if(from > end){ daily = cached; }
+    else{
+      try{
+        const add = (await getJSON(arURL(loc, end, from))).daily;
+        daily = mergeDaily(cached, add);
+        store.set(key, {fetched:today, daily});
+      }catch(e){ daily = cached; } // keep the saved record; the update is tried again next load
+    }
+  }
+  if(!daily){
+    try{
+      try{ daily = (await getJSON(arURL(loc, addDays(today,-1)), {timeout:45000})).daily; }
+      catch(e1){ daily = (await getJSON(arURL(loc, addDays(today,-10)), {timeout:45000})).daily; }
+      try{ Object.keys(localStorage).filter(k=>k.startsWith('wx-hist:')&&k!==key).forEach(k=>store.del(k)); }catch(e){}
+      store.set(key, {fetched:today, daily});
+    }catch(e){
+      if(seq!==loadSeq) return;
+      const busy = /limit|429/i.test(e.message);
+      if(busy && !loc._retried){ const m='<div class="loading"><span class="spinner"></span>The free weather-history service is busy — retrying in a minute…</div>'; $('today-cmp').innerHTML=m; $('outliers').innerHTML=m; $('hist-loading').innerHTML=m; setTimeout(()=>{ if(seq===loadSeq) load({...loc, _retried:true}); }, 62000); return; }
+      const msg = `<div class="err">Couldn't load historical data (${esc(e.message)}). ${retryBtn}</div>`;
+      $('today-cmp').innerHTML = msg; $('outliers').innerHTML = msg; $('hist-loading').innerHTML = msg; wireRetry();
+      $('hero-status').innerHTML='';
+      return;
+    }
+  }
+  if(seq!==loadSeq) return;
+  S.H = buildHistory(daily);
+  rerenderAll();
+}
+function rerenderAll(){
+  if(!S.fc) return;
+  renderHero(); renderHourly();
+  if(S.H){ renderOutliers(); renderComparison(); }
+  renderDays(); renderMoon(); notifyApp();
+  if(S.H){ chartForecast(); if(!$('view-history').classList.contains('hidden')) renderHistory(); else S.histDirty = true; }
+}
+
+// ---------- auto refresh ----------
+// Current conditions refresh every 15 min while the page is visible, whenever you come back to it,
+// and on demand. History is only re-downloaded when the local date changes.
+const REFRESH_MS = 15*60*1000;
+let refreshing = false;
+async function refreshForecast(){
+  if(!S.loc || refreshing) return;
+  if(!S.fc){ load(S.loc); return; }
+  const seq = loadSeq; refreshing = true; $('refresh').classList.add('spin');
+  try{
+    const fc = await getJSON(fcURL(S.loc));
+    if(seq!==loadSeq) return;
+    if(fc.current.time.slice(0,10) !== S.fc.current.time.slice(0,10)){ refreshing=false; $('refresh').classList.remove('spin'); load(S.loc); return; }
+    S.fc = fc; S.lastRefresh = new Date(); S.refreshErr = false;
+    rerenderAll();
+  }catch(e){
+    if(seq!==loadSeq) return;
+    S.refreshErr = true; S.lastRefresh = new Date(Date.now() - REFRESH_MS + 60*1000); // retry in ~1 min
+    renderHero(); if(S.H) renderComparison();
+  }finally{ refreshing = false; $('refresh').classList.remove('spin'); }
+}
+const isVisible = () => document.visibilityState === 'visible';
+const stale = ms => !S.lastRefresh || (Date.now() - S.lastRefresh) >= ms;
+setInterval(()=>{ if(isVisible() && stale(REFRESH_MS)) refreshForecast(); }, 30*1000);
+document.addEventListener('visibilitychange', ()=>{ if(isVisible() && stale(2*60*1000)) refreshForecast(); });
+window.addEventListener('pageshow', e=>{ if(e.persisted && stale(2*60*1000)) refreshForecast(); });
+$('refresh').onclick = refreshForecast;
+
+// ---------- routing ----------
+function route(){
+  const h = location.hash === '#history' ? 'history' : 'today';
+  $('view-today').classList.toggle('hidden', h!=='today');
+  $('view-history').classList.toggle('hidden', h!=='history');
+  $('tab-today').classList.toggle('on', h==='today');
+  $('tab-history').classList.toggle('on', h==='history');
+  if(h==='history' && S.H && (S.histDirty || !S.annual)){ S.histDirty=false; renderHistory(); }
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange', route);
+
+// ---------- units ----------
+function setUnits(u){
+  S.units=u; store.set('wx-units',u);
+  $('uF').classList.toggle('on',u==='F'); $('uC').classList.toggle('on',u==='C');
+  S.annual = null; rerenderAll();
+}
+$('uF').onclick=()=>setUnits('F'); $('uC').onclick=()=>setUnits('C');
+
+// ---------- search ----------
+let qTimer=null;
+$('q').addEventListener('input', e=>{
+  clearTimeout(qTimer); const v=e.target.value.trim();
+  if(v.length<2){ $('results').classList.add('hidden'); return; }
+  qTimer=setTimeout(async()=>{
+    try{
+      const isZip = /^\d{5}$/.test(v);
+      const p = new URLSearchParams({name:v, count:6, language:'en', format:'json'}); if(isZip) p.set('countryCode','US');
+      const j = await getJSON(GEO+'?'+p);
+      const r = j.results||[];
+      $('results').innerHTML = r.length ? r.map((x,i)=>`<button data-i="${i}">${esc(x.name)} <small>${esc([x.admin1,x.country].filter(Boolean).join(', '))}</small></button>`).join('') : '<div style="padding:8px 12px;color:var(--muted)">No matches</div>';
+      $('results').classList.remove('hidden');
+      $('results').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+        const x=r[+b.dataset.i]; $('results').classList.add('hidden'); $('q').value='';
+        load({name:x.name, region:[x.admin1,x.country].filter(Boolean).join(', '), lat:x.latitude, lon:x.longitude});
+      });
+    }catch(err){ $('results').innerHTML='<div style="padding:8px 12px;color:var(--bad)">Search failed</div>'; $('results').classList.remove('hidden'); }
+  }, 300);
+});
+document.addEventListener('click', e=>{ if(!e.target.closest('.search')) $('results').classList.add('hidden'); });
+
+// ---------- geolocation ----------
+async function reverse(lat, lon){
+  try{
+    const j = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+    return { name: j.city || j.locality || 'My location', region: [j.principalSubdivision, j.countryName].filter(Boolean).join(', ') };
+  }catch(e){ return {name:'My location', region:''}; }
+}
+function useGeo(fallback){
+  if(!navigator.geolocation){ if(fallback) load(DEFAULT_LOC); return; }
+  $('geo').textContent='…';
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    $('geo').textContent='📍';
+    const lat=+pos.coords.latitude.toFixed(4), lon=+pos.coords.longitude.toFixed(4), n=await reverse(lat,lon);
+    load({...n, lat, lon});
+  }, ()=>{ $('geo').textContent='📍'; if(fallback) load(DEFAULT_LOC); }, {timeout:8000, maximumAge:600000});
+}
+$('geo').onclick=()=>useGeo(false);
+
+// ---------- theme changes ----------
+try{ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=>{ S.annual=null; rerenderAll(); }); }catch(e){}
+
+// ---------- boot ----------
+$('uF').classList.toggle('on',S.units==='F'); $('uC').classList.toggle('on',S.units==='C');
+route();
+const saved = store.get('wx-loc');
+if(saved && typeof saved.lat==='number') load(saved); else useGeo(true);
+})();
+</script>
+</body>
+</html>
