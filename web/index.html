@@ -149,7 +149,7 @@ table.mini td{padding:5px 6px;border-bottom:1px solid var(--line)}
       <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle cx="26" cy="26" r="12" fill="#eda100"/><path d="M20 50h26a10 10 0 0 0 0-20 14 14 0 0 0-27 4 8 8 0 0 0 1 16z" fill="#86b6ef"/></svg>
       Skyline Weather
     </div>
-    <nav class="tabs"><a href="#today" id="tab-today">Dashboard</a><a href="#history" id="tab-history">History &amp; Trends</a></nav>
+    <nav class="tabs"><a href="#today" id="tab-today">Dashboard</a><a href="#history" id="tab-history">History &amp; Trends</a><a href="#solar" id="tab-solar">Solar Weather</a></nav>
     <div class="controls">
       <div class="search">
         <input id="q" type="search" placeholder="Search city or ZIP…" autocomplete="off" aria-label="Search location">
@@ -176,6 +176,11 @@ table.mini td{padding:5px 6px;border-bottom:1px solid var(--line)}
       <h2>5-day forecast</h2>
       <p class="sub">Compared with the 30-year normal for each date</p>
       <div class="days" id="days"></div>
+    </section>
+
+    <section class="card" style="margin-top:14px" id="solar-card">
+      <h2>Solar weather</h2>
+      <p class="sub">Loading from NOAA…</p>
     </section>
 
     <section class="card" style="margin-top:14px" id="moon-card">
@@ -211,6 +216,9 @@ table.mini td{padding:5px 6px;border-bottom:1px solid var(--line)}
   </main>
 
   <!-- ============ HISTORY ============ -->
+  <!-- ============ SOLAR WEATHER (solar.js) ============ -->
+  <main id="view-solar" class="hidden"></main>
+
   <main id="view-history" class="hidden">
     <div id="hist-loading" class="card loading"><span class="spinner"></span>Loading daily records since 1950… this takes a few seconds the first time.</div>
     <div id="hist-body" class="hidden">
@@ -990,11 +998,14 @@ $('refresh').onclick = refreshForecast;
 
 // ---------- routing ----------
 function route(){
-  const h = location.hash === '#history' ? 'history' : 'today';
+  const h = location.hash === '#history' ? 'history' : location.hash === '#solar' ? 'solar' : 'today';
   $('view-today').classList.toggle('hidden', h!=='today');
   $('view-history').classList.toggle('hidden', h!=='history');
+  $('view-solar').classList.toggle('hidden', h!=='solar');
   $('tab-today').classList.toggle('on', h==='today');
   $('tab-history').classList.toggle('on', h==='history');
+  $('tab-solar').classList.toggle('on', h==='solar');
+  if(h==='solar' && window.SolarWeather) window.SolarWeather.show();
   if(h==='history' && S.H && (S.histDirty || !S.annual)){ S.histDirty=false; renderHistory(); }
   window.scrollTo(0,0);
 }
@@ -1058,5 +1069,6 @@ const saved = store.get('wx-loc');
 if(saved && typeof saved.lat==='number') load(saved); else useGeo(true);
 })();
 </script>
+<script src="solar.js"></script>
 </body>
 </html>

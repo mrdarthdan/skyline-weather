@@ -2,12 +2,26 @@
 
 Current conditions, a 5-day forecast against the 30-year normals, historical outliers, and 75+ years of history and trends for any place. Forecast from Open-Meteo; history from ERA5 reanalysis via the Open-Meteo Historical Weather API.
 
-- **Web:** `web/` is the app as published on vPages (https://darthdan.vpages.site/skyline-weather/). Publish `index.html` and `moon.js` there as they are (`native.js` is only loaded by the iPhone app; it does nothing on the web).
+- **Web:** `web/` is the app as published on vPages (https://darthdan.vpages.site/skyline-weather/). Publish `index.html`, `moon.js` and `solar.js` there as they are (`native.js` is only loaded by the iPhone app; it does nothing on the web).
 - **iPhone:** the same files, wrapped with [Capacitor](https://capacitorjs.com/), plus native home and lock screen widgets. Built by GitHub Actions.
 
 ## Moon
 
 The dashboard has a Moon card (`web/moon.js`, shared with Shoot Planner): a drawing of how the moon looks right now (mirrored south of the equator; tap it to play the lunar cycle), how much is lit now and tonight, moonrise and moonset for the location's own day and time zone, the next full and new moon, and the phase for each of the next 7 nights.
+
+## Solar Weather
+
+A third tab (`#solar`, built by `web/solar.js`) for people who want the space weather numbers, plus a Solar weather card on the dashboard:
+
+- **The Sun:** NASA SDO's latest image, current X-ray level and the biggest flare in 24 h, sunspot number (10 × regions + spots, from NOAA's region report), 10.7 cm solar flux, solar wind speed and Bz, and flare odds from the active regions.
+- **NOAA scales** (R, S, G) now, with what each level means, and NOAA's 3-day outlook. NOAA watches, warnings and alerts from the last 24 h.
+- **Kp:** the past 24 h and the 3-day forecast, with lines where GPS starts to suffer and where aurora becomes visible from the place you're looking at.
+- **GPS:** expected effect and a drone check, from Kp and the R and S scales.
+- **Ham radio:** day and night ratings for 80–40, 30–20, 17–15 and 12–10 m, worked out from solar flux, K index and flare blackouts, plus SFI, A/K, sunspots and an estimated noise level.
+- **Aurora, for each place:** the place's geomagnetic latitude sets the Kp needed to see it (horizon, camera and overhead), which way to look (north, south or up), and the next three nights use the place's own sunset and sunrise and Open-Meteo cloud cover.
+- **Alerts:** choose which events (X flare, G3+, aurora visible here, GPS degraded, 10 m open) get a banner at the top of the tab. Phone notifications aren't built yet.
+
+Data: NOAA Space Weather Prediction Center JSON feeds (no key), refreshed every 15 minutes while the page is open and with the refresh button; the last good copy is saved so the tab still shows offline. GPS, HF and aurora visibility are rules of thumb, not official forecasts.
 
 ## iPhone app
 
