@@ -131,7 +131,7 @@ jobs:
             /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.application-groups' "$p.plist" | grep -q "$APP_GROUP" \
               || { echo "::error::The $p profile doesn't include $APP_GROUP. Turn on App Groups for that App ID, pick the group, then regenerate and re-upload the profile."; exit 1; }
             echo "$p profile OK: $(/usr/libexec/PlistBuddy -c 'Print :Name' "$p.plist")"
-          done"
+          done
 
       - name: Sign and package the .ipa
         run: |
