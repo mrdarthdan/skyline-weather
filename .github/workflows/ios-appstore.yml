@@ -181,7 +181,17 @@ jobs:
           codesign --verify --deep --strict "$a"
           codesign -d --entitlements - --xml "$a" | plutil -p -
 
-          (cd pkg && zip -qry ../out/SkylineWeather.ipa Payload)
+          # Swift libraries Xcode bundled into the app must also be in a SwiftSupport folder beside
+          # Payload (xcodebuild -exportArchive does this; App Store Connect rejects with 90426 otherwise).
+          echo "Swift libraries in the app:"; ls "$a/Frameworks" 2>/dev/null | grep -i '^libswift' || echo "  (none)"
+          if [ -d build/App.xcarchive/SwiftSupport ]; then
+            cp -R build/App.xcarchive/SwiftSupport pkg/
+            echo "SwiftSupport from the archive:"; find pkg/SwiftSupport -type f
+          elif ls "$a/Frameworks"/libswift*.dylib >/dev/null 2>&1; then
+            echo "::error::The app bundles Swift libraries but the archive has no SwiftSupport folder."; exit 1
+          fi
+
+          (cd pkg && zip -qry ../out/SkylineWeather.ipa Payload $( [ -d SwiftSupport ] && echo SwiftSupport ))
           ls -lh out/SkylineWeather.ipa
 
       - name: Validate and upload to App Store Connect

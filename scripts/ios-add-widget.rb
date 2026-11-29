@@ -65,6 +65,10 @@ widget.build_configurations.each do |c|
   )
 end
 
+# The app itself targets iOS 15 (Capacitor's template says 14). iOS 15 has Swift Concurrency built
+# in, so Xcode doesn't bundle extra Swift libraries, and App Store Connect requires 15 from April 2027.
+app.build_configurations.each { |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0' }
+
 # Embed it in the app (PlugIns), right after the app's resources and before CocoaPods'
 # script phases, which avoids Xcode's "Cycle inside App" error.
 app.add_dependency(widget)
