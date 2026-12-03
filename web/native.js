@@ -55,4 +55,57 @@
     clearTimeout(timer);
     timer = setTimeout(push, 500); // a load fires twice (forecast, then history); save once
   });
+
+  // Solar weather notifications: the Solar Weather tab's alert choices, sent as pushes by the
+  // skyline-alerts function in Supabase. This registers the phone (APNs token, location, choices)
+  // and keeps that up to date when the location or the choices change.
+  const PUSH_URL = 'https://htkbjbfjipbrzidnafrs.supabase.co/functions/v1/skyline-alerts/';
+  const Push = C.registerPlugin('PushNotifications');
+  const pget = () => { try { return JSON.parse(localStorage.getItem('wx-push') || '{}'); } catch (e) { return {}; } };
+  const pset = o => { try { localStorage.setItem('wx-push', JSON.stringify(o)); } catch (e) {} };
+  let ps = pget(), lastLoc = null, sentKey = '', sendTimer = null;
+  const api = {
+    available: true,
+    status: ps.enabled ? 'starting' : 'off',   // off | starting | on | denied | error
+    message: '',
+    async enable() {
+      try {
+        let perm = await Push.checkPermissions();
+        if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await Push.requestPermissions();
+        if (perm.receive !== 'granted') { set('denied', 'Notifications are turned off for Skyline Weather in iOS Settings.'); return; }
+        ps.enabled = true; pset(ps); set('starting');
+        await Push.register();   // the token arrives in the 'registration' listener
+      } catch (e) { set('error', String(e && e.message || e)); }
+    },
+    async disable() {
+      ps.enabled = false; pset(ps); set('off');
+      if (ps.token) { try { await fetch(PUSH_URL + 'unregister', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: ps.token }) }); } catch (e) {} }
+      sentKey = '';
+    }
+  };
+  function set(status, message) {
+    api.status = status; api.message = message || '';
+    window.dispatchEvent(new CustomEvent('skyline:push-status'));
+  }
+  function prefs() { try { return JSON.parse(localStorage.getItem('wx-solar-alerts') || 'null') || { x: true, g3: true, aurora: true, gps: false, ten: false }; } catch (e) { return {}; } }
+  function scheduleSend() { clearTimeout(sendTimer); sendTimer = setTimeout(send, 1500); }
+  async function send() {
+    if (!ps.enabled || !ps.token || !lastLoc) return;
+    const body = { token: ps.token, env: 'production', lat: lastLoc.location.lat, lon: lastLoc.location.lon,
+      place: lastLoc.location.name, tz: lastLoc.timezone, prefs: prefs() };
+    const key = JSON.stringify(body);
+    if (key === sentKey) return;
+    try {
+      const r = await fetch(PUSH_URL + 'register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: key });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      sentKey = key; set('on');
+    } catch (e) { set('error', "Couldn't reach the alert service; will retry."); setTimeout(scheduleSend, 60000); }
+  }
+  Push.addListener('registration', t => { ps.token = t.value; pset(ps); scheduleSend(); });
+  Push.addListener('registrationError', e => set('error', 'This build of the app can’t receive notifications (' + (e && e.error || 'no push entitlement') + ').'));
+  Push.addListener('pushNotificationActionPerformed', () => { location.hash = '#solar'; });
+  window.addEventListener('skyline:update', e => { if (e.detail && e.detail.location) { lastLoc = e.detail; scheduleSend(); } });
+  window.addEventListener('skyline:solar-prefs', scheduleSend);
+  window.SkylinePush = api;
+  if (ps.enabled) Push.register().catch(e => set('error', String(e && e.message || e)));
 })();

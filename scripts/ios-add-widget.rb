@@ -90,3 +90,24 @@ from = /customClass="CAPBridgeViewController" customModule="Capacitor"/
 abort "Main.storyboard doesn't use CAPBridgeViewController as expected:\n#{text}" unless text =~ from
 File.write(sb, text.sub(from, 'customClass="SkylineViewController" customModule="App" customModuleProvider="target"'))
 puts 'Main.storyboard now uses SkylineViewController.'
+
+# Push notifications (solar weather alerts): hand the APNs device token to Capacitor's
+# PushNotifications plugin. Capacitor's AppDelegate template doesn't forward these.
+ad = File.join(root, 'ios/App/App/AppDelegate.swift')
+src = File.read(ad)
+unless src.include?('capacitorDidRegisterForRemoteNotifications')
+  hooks = <<~SWIFT
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
+    }
+  SWIFT
+  i = src.rindex('}')
+  abort "AppDelegate.swift doesn't look as expected:\n#{src}" unless i && src.include?('class AppDelegate')
+  File.write(ad, src[0...i] + hooks.gsub(/^/, '    ').sub(/\A\s*\n/, "\n") + "}\n")
+  puts 'AppDelegate.swift now forwards the push notification token to Capacitor.'
+end

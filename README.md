@@ -19,7 +19,13 @@ A third tab (`#solar`, built by `web/solar.js`) for people who want the space we
 - **GPS:** expected effect and a drone check, from Kp and the R and S scales.
 - **Ham radio:** day and night ratings for 80–40, 30–20, 17–15 and 12–10 m, worked out from solar flux, K index and flare blackouts, plus SFI, A/K, sunspots and an estimated noise level.
 - **Aurora, for each place:** the place's geomagnetic latitude sets the Kp needed to see it (horizon, camera and overhead), which way to look (north, south or up), and the next three nights use the place's own sunset and sunrise and Open-Meteo cloud cover.
-- **Alerts:** choose which events (X flare, G3+, aurora visible here, GPS degraded, 10 m open) get a banner at the top of the tab. Phone notifications aren't built yet.
+- **Alerts:** choose which events (X flare, G3+, aurora visible here, GPS degraded, 10 m open) get a banner at the top of the tab. In the iPhone app they also arrive as push notifications (below).
+
+### Solar alert notifications (iPhone app)
+
+- The app (`web/native.js`, Capacitor PushNotifications) asks for permission when you tap **Turn on notifications** on the Solar Weather tab, then sends its APNs token, location and alert choices to the `skyline-alerts` edge function in the shared Supabase project. It updates them when the place or the choices change.
+- `supabase/functions/skyline-alerts` keeps phones in `public.skyline_push_devices` (server-only). A `pg_cron` job (`skyline-alerts-tick`) calls it every 10 minutes; it reads NOAA once and sends each phone the alerts it chose, once per event. Aurora is worked out for each phone's own place and dark hours.
+- Setup: Push Notifications on the `com.crowder.skylineweather` App ID (then regenerate the App Store profile and update `IOS_PROFILE_APP_BASE64`), and an APNs key (.p8) entered in Supabase as the Edge Function secrets `APNS_KEY_P8` and `APNS_KEY_ID`. The App Store workflow adds the push entitlement when the profile has it. The AltStore build can't receive pushes.
 
 Data: NOAA Space Weather Prediction Center JSON feeds (no key), refreshed every 15 minutes while the page is open and with the refresh button; the last good copy is saved so the tab still shows offline. GPS, HF and aurora visibility are rules of thumb, not official forecasts.
 
